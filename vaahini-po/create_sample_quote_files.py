@@ -1,4 +1,4 @@
-"""Demo vendors for Prajna: reply to every open RFQ with a PDF, an Excel or a scanned PDF quotation.
+"""Demo vendors for Prajna: reply to every open RFQ with a scanned PDF, a PDF with GST-inclusive prices, or an Excel.
 
   python vaahini-po\\create_sample_quote_files.py
 
@@ -21,10 +21,13 @@ from shared.odoo_client import OdooClient  # noqa: E402
 
 SMTP_HOST, SMTP_PORT = "localhost", 1025
 BOT_EMAIL = "bot@vaahini.local"
-KINDS = ["PDF", "Excel", "scanned PDF"]
+KINDS = ["scanned PDF", "PDF", "Excel"]
+GST_INCL = [False, True, False]      # the 2nd vendor quotes prices INCLUDING 18% GST
 FACTOR = [0.96, 1.00, 1.04]
 DAYS = [5, 3, 7]
 WARRANTY = ["12 months", "6 months", "No warranty"]
+SPEC = ["75 GSM, bright white, Brand: PaperOne", "70 GSM, Brand: EcoCopy", "75 GSM, Brand: JK Copier"]   # P001 only
+GSTIN = ["29AABCS1429B1Z5", "29AACCK2087P1ZQ", "33AAGCC4512R1Z8"]                                       # made up
 PAYMENT = ["30 days credit", "50% advance, 50% on delivery", "100% advance"]
 
 
@@ -48,12 +51,15 @@ def make_pdf(q):
         c.drawRightString(x, y, t)
     c.line(50, y - 5, 545, y - 5)
     c.setFont("Helvetica", 10)
-    for name, qty, price in q["lines"]:
+    for name, qty, price, spec in q["lines"]:
         y -= 20
         c.drawString(50, y, name[:55])
         c.drawRightString(365, y, f"{qty:g}")
         c.drawRightString(450, y, f"{price:.2f}")
         c.drawRightString(545, y, f"{qty * price:,.2f}")
+        if spec:
+            y -= 14
+            c.drawString(65, y, f"Specification: {spec}")
     y -= 35
     for t in terms(q):
         c.drawString(50, y, f"{t[0]}: {t[1]}")
@@ -80,9 +86,9 @@ def make_excel(q):
     ws.append(["GSTIN", q["gstin"]])
     ws.append(["Your RFQ", q["rfq"]])
     ws.append([])
-    ws.append(["Item", "Qty", "Rate per unit (Rs)", "Amount (Rs)"])
-    for name, qty, price in q["lines"]:
-        ws.append([name, qty, price, round(qty * price, 2)])
+    ws.append(["Item", "Qty", "Rate per unit (Rs)", "Amount (Rs)", "Specification"])
+    for name, qty, price, spec in q["lines"]:
+        ws.append([name, qty, price, round(qty * price, 2), spec])
     ws.append([])
     for t in terms(q):
         ws.append(list(t))
@@ -93,8 +99,8 @@ def make_excel(q):
 
 
 def terms(q):
-    return [("GST", "18% extra"), ("Delivery", f"{q['days']} days from PO date"), ("Warranty", q["warranty"]),
-            ("Payment terms", q["payment"]), ("Quotation valid for", "15 days")]
+    return [("GST", "Prices are inclusive of 18% GST" if q["incl"] else "18% extra"), ("Delivery", f"{q['days']} days from PO date"), ("Warranty", q["warranty"]),
+            ("Payment terms", q["payment"]), ("Freight", "Free delivery to Bengaluru"), ("Quotation valid for", "15 days")]
 
 
 def main():
@@ -111,15 +117,17 @@ def main():
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as smtp:
         for i, r in enumerate(rfqs):
             k = i % 3
-            partner = odoo.read("res.partner", [r["partner_id"][0]], ["name", "email", "vat"])[0]
+            partner = odoo.read("res.partner", [r["partner_id"][0]], ["name", "email"])[0]
             if not partner["email"]:
                 print(f"{r['name']}: skipped, {partner['name']} has no email in Odoo")
                 continue
             lines = odoo.search_read("purchase.order.line", [["order_id", "=", r["id"]]],
                                      ["product_id", "product_qty", "price_unit"])
-            q = {"rfq": r["name"], "vendor": partner["name"], "gstin": partner["vat"] or "-",
+            q = {"rfq": r["name"], "vendor": partner["name"], "gstin": GSTIN[k], "incl": GST_INCL[k],
                  "days": DAYS[k], "warranty": WARRANTY[k], "payment": PAYMENT[k],
-                 "lines": [(l["product_id"][1], l["product_qty"], round((l["price_unit"] or 100) * FACTOR[k], 2))
+                 "lines": [(l["product_id"][1], l["product_qty"],
+                            round((l["price_unit"] or 100) * FACTOR[k] * (1.18 if GST_INCL[k] else 1), 2),
+                            SPEC[k] if l["product_id"][1].startswith("[P001]") else "")
                            for l in lines]}
             msg = EmailMessage()
             msg["From"] = f"{partner['name']} <{partner['email']}>"
@@ -136,8 +144,10 @@ def main():
             msg.add_attachment(data, maintype="application", subtype=sub, filename=name)
             smtp.send_message(msg)
             print(f"{r['name']} | {partner['name']} | {KINDS[k]} | {q['days']} days")
-            for n, qty, price in q["lines"]:
-                print(f"    {n}: Rs {price:.2f}")
+            for n, qty, price, spec in q["lines"]:
+                real = f"Rs {price:.2f} incl. GST = Rs {price / 1.18:.2f} without GST" if q["incl"] else f"Rs {price:.2f}"
+                print(f"    {n}: {real}" + (f" | {spec}" if spec else ""))
+            print(f"    warranty: {q['warranty']} | payment: {q['payment']} | GSTIN {q['gstin']}")
 
 
 if __name__ == "__main__":

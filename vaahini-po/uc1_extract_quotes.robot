@@ -23,8 +23,10 @@ Extract Quotations With AI
         ${q}=    Extract Quote    ${f}
         Log To Console    \n${q}[rfq] | ${q}[vendor] | tokens used: ${q}[tokens]
         ${lines}=    Set Variable    ${q}[lines]
+        Log To Console    ${SPACE}${SPACE}GST included: ${q}[gst_included] | GSTIN: ${q}[supplier_gstin] | payment: ${q}[payment_terms] | freight: ${q}[freight] | valid: ${q}[validity_days] days
         FOR    ${l}    IN    @{lines}
             Log To Console    ${SPACE}${SPACE}-> ${l}[product] | Rs ${l}[unit_price] - ${l}[discount_percent]% = Rs ${l}[effective_unit_price] | ${l}[delivery_days] days | in stock: ${l}[available]
+            Log To Console    ${SPACE}${SPACE}${SPACE}${SPACE}${SPACE}qty ${l}[quoted_qty] | GST ${l}[gst_percent]% | warranty: ${l}[warranty] | offered: ${l}[specification]
         END
         ${n}=    Update Rfq From Quote    ${q}
         Log To Console    ${SPACE}${SPACE}Odoo: ${n} lines updated
