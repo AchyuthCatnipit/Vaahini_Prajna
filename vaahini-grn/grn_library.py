@@ -1,9 +1,10 @@
 """Use Case 2 - Steps 1 & 2: pending POs + collect delivery challans (email inbox + drop folder)."""
 import hashlib
 import json
+import re
 import shutil
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from shared.odoo_client import OdooClient
@@ -71,6 +72,31 @@ def _mailpit(path, raw=False):
 
 
 # ---------------------------------------------------------------- Step 2
+REPLY_REF = re.compile(r"^re:.*\(Ref (P\d+)\)", re.I)
+
+
+def _is_quotation(message):
+    """True when this email is a vendor's QUOTATION, not a delivery document.
+    Both can be replies with the same 'Re: ... (Ref P00102)' subject, so the order decides:
+    not confirmed yet, or the email came before it was confirmed = quotation (UC1 / Prajna reads it)."""
+    found = REPLY_REF.search(message.get("Subject", ""))
+    if not found:
+        return False
+    po = _client().search_read("purchase.order", [["name", "=", found.group(1)]],
+                               ["state", "date_approve"], limit=1)
+    if not po:
+        return False
+    if po[0]["state"] not in ("purchase", "done"):
+        return True
+    received, approved = message.get("Created", ""), po[0]["date_approve"]
+    if not received or not approved:
+        return False
+    when = datetime.fromisoformat(received.replace("Z", "+00:00"))
+    if when.tzinfo:
+        when = when.astimezone(timezone.utc).replace(tzinfo=None)
+    return when < datetime.strptime(approved[:19], "%Y-%m-%d %H:%M:%S")
+
+
 def collect_new_challans():
     """Download challan attachments from the inbox and pick up files from the drop folder.
     Returns only documents not collected before."""
@@ -84,6 +110,8 @@ def collect_new_challans():
     for m in _mailpit("/messages?limit=200").get("messages", []):
         to = [t.get("Address", "").lower() for t in m.get("To", [])]
         if BOT_EMAIL not in to or not m.get("Attachments"):
+            continue
+        if _is_quotation(m):
             continue
         detail = _mailpit(f"/message/{m['ID']}")
         for att in detail.get("Attachments", []):

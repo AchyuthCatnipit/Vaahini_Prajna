@@ -5,7 +5,8 @@ boto3
 langchain
 langchain-aws
 langgraph
-crewailanggraph-checkpoint-sqlite
+crewai
+langgraph-checkpoint-sqlite
 reportlab
 pillow
 pymupdf

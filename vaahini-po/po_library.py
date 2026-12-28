@@ -328,6 +328,12 @@ def check_rfq_email_received(rfq_name, email):
 # Step 6 (read replies)
 import html
 import re
+import shutil
+import sys
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quote_files as qf  # noqa: E402
 
 MAILPIT_BASE = "http://localhost:8025/api/v1"
 REF_PATTERN = re.compile(r"\(Ref (P\d+)\)")
@@ -336,6 +342,11 @@ REF_PATTERN = re.compile(r"\(Ref (P\d+)\)")
 def _mailpit(path):
     with urllib.request.urlopen(MAILPIT_BASE + path, timeout=10) as resp:
         return json.load(resp)
+
+
+def _mailpit_file(message_id, part_id):
+    with urllib.request.urlopen(f"{MAILPIT_BASE}/message/{message_id}/part/{part_id}", timeout=30) as resp:
+        return resp.read()
 
 
 def get_quotation_emails(bot_email="bot@vaahini.local"):
@@ -358,6 +369,10 @@ def get_quotation_emails(bot_email="bot@vaahini.local"):
             "subject": subject,
             "received": m.get("Created", ""),
             "body": full.get("Text", "").strip(),
+            "message_id": m["ID"],
+            # PDF / Excel quotations; the files themselves are downloaded in save_quotes
+            "attachments": [{"part": a["PartID"], "name": qf.safe_name(a.get("FileName")), "size": a.get("Size", 0)}
+                            for a in full.get("Attachments") or []],
         }
     return [replies[k] for k in sorted(replies)]
 
@@ -387,13 +402,24 @@ def match_quotes_to_rfqs(quotes):
 
 
 def save_quotes(matched, folder):
-    """Save each MATCHED reply body as <RFQ>.txt for the AI step and for audit.
+    """Save each MATCHED reply body as <RFQ>.txt for the AI step and for audit,
+    and its attached files in files/<RFQ>/.
     Replies for RFQs that are already confirmed/cancelled or from the wrong sender are not saved."""
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
     for q in matched:
         if q.get("status") != "MATCHED":
             continue
+        # Files first, .txt last: the AI step starts from the .txt, so the files are always there by then
+        files_dir = out / "files" / q["rfq"]
+        if files_dir.exists():
+            shutil.rmtree(files_dir)  # a newer reply replaces the older one
+        for i, a in enumerate(q.get("attachments") or [], 1):
+            files_dir.mkdir(parents=True, exist_ok=True)
+            target = files_dir / a["name"]
+            if target.exists():
+                target = files_dir / f"{i}_{a['name']}"
+            target.write_bytes(_mailpit_file(q["message_id"], a["part"]))
         text = (f"From: {q['from_name']} <{q['from_email']}>\n"
                 f"Subject: {q['subject']}\nReceived: {q['received']}\n\n{q['body']}\n")
         (out / f"{q['rfq']}.txt").write_text(text, encoding="utf-8")
@@ -411,6 +437,9 @@ def log_quote_in_odoo(quote):
         return "already logged"
     body = (f"<p><b>{marker}</b> from {html.escape(quote['from_email'])}</p>"
             f"<p>{html.escape(quote['body']).replace(chr(10), '<br/>')}</p>")
+    names = [a["name"] for a in quote.get("attachments") or []]
+    if names:
+        body += f"<p>Attached files: {html.escape(', '.join(names))}</p>"
     odoo.call("purchase.order", "message_post", [quote["po_id"]],
               body=body, message_type="comment", subtype_xmlid="mail.mt_note")
     return "logged"
