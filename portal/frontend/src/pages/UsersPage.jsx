@@ -21,6 +21,7 @@ import {
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import EditIcon from "@mui/icons-material/Edit";
 import KeyIcon from "@mui/icons-material/Key";
+import DeleteIcon from "@mui/icons-material/Delete";
 import LockOpenIcon from "@mui/icons-material/LockOpen";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
@@ -133,7 +134,7 @@ export default function UsersPage() {
   const [savedLimit, setSavedLimit] = useState(null);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
-  const [dialog, setDialog] = useState(null); // {mode: 'create'|'edit'|'password', user}
+  const [dialog, setDialog] = useState(null); // {mode: 'create'|'edit'|'password'|'delete', user}
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
@@ -209,7 +210,9 @@ export default function UsersPage() {
               role: user.role,
               is_active: user.is_active,
             }
-          : { password: "" },
+          : mode === "delete"
+            ? { confirm: "" }
+            : { password: "" },
     );
     setDialog({ mode, user });
   };
@@ -224,6 +227,9 @@ export default function UsersPage() {
       } else if (dialog.mode === "edit") {
         await api.patch(`/users/${dialog.user.id}`, form);
         setInfo(`User ${dialog.user.email} updated`);
+      } else if (dialog.mode === "delete") {
+        await api.delete(`/users/${dialog.user.id}`);
+        setInfo(`User ${dialog.user.email} deleted permanently`);
       } else {
         await api.post(`/users/${dialog.user.id}/password`, {
           password: form.password,
@@ -246,7 +252,10 @@ export default function UsersPage() {
         strong(form.password || "")
       : dialog?.mode === "password"
         ? strong(form.password || "")
-        : true;
+        : dialog?.mode === "delete"
+          ? (form.confirm || "").trim().toLowerCase() ===
+            dialog.user.email.toLowerCase()
+          : true;
 
   const columns = [
     { field: "full_name", headerName: "Name", flex: 1, minWidth: 180 },
@@ -331,7 +340,7 @@ export default function UsersPage() {
     {
       field: "actions",
       headerName: "",
-      width: 100,
+      width: 130,
       sortable: false,
       disableExport: true,
       renderCell: (p) => (
@@ -346,6 +355,17 @@ export default function UsersPage() {
               <KeyIcon fontSize="small" />
             </IconButton>
           </Tooltip>
+          {p.row.email !== me?.email && (
+            <Tooltip title="Delete user permanently">
+              <IconButton
+                size="small"
+                sx={{ color: "error.main" }}
+                onClick={() => open("delete", p.row)}
+              >
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
         </Box>
       ),
     },
@@ -435,18 +455,49 @@ export default function UsersPage() {
         onClose={() => !busy && setDialog(null)}
         fullWidth
         maxWidth="sm"
-        slotProps={{ paper: { sx: paperSx } }}
+        slotProps={{
+          paper: {
+            sx:
+              dialog?.mode === "delete"
+                ? { ...paperSx, borderColor: "error.main" }
+                : paperSx,
+          },
+        }}
       >
         <DialogTitle>
           {dialog?.mode === "create"
             ? "Create user"
             : dialog?.mode === "edit"
               ? `Edit ${dialog.user.email}`
-              : `Reset password - ${dialog?.user.email}`}
+              : dialog?.mode === "delete"
+                ? `Delete user - ${dialog.user.email}`
+                : `Reset password - ${dialog?.user.email}`}
         </DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2} sx={{ pt: 1 }}>
-            {dialog?.mode !== "password" && (
+            {dialog?.mode === "delete" && (
+              <>
+                <Alert severity="error">
+                  This permanently deletes <b>{dialog.user.full_name}</b> (
+                  {dialog.user.role_label}). They can no longer log in and the
+                  account cannot be restored. Their past approvals, requests and
+                  audit entries stay in the history.
+                </Alert>
+                <Typography variant="body2" color="text.secondary">
+                  To only stop them logging in, use Edit and switch the user to
+                  Disabled instead - that can be undone.
+                </Typography>
+                <TextField
+                  label={`Type ${dialog.user.email} to confirm`}
+                  value={form.confirm || ""}
+                  autoComplete="off"
+                  onChange={(e) =>
+                    setForm({ ...form, confirm: e.target.value })
+                  }
+                />
+              </>
+            )}
+            {["create", "edit"].includes(dialog?.mode) && (
               <TextField
                 label="Full name"
                 value={form.full_name || ""}
@@ -464,7 +515,7 @@ export default function UsersPage() {
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
               />
             )}
-            {dialog?.mode !== "password" && (
+            {["create", "edit"].includes(dialog?.mode) && (
               <TextField
                 select
                 label="Role"
@@ -496,7 +547,7 @@ export default function UsersPage() {
                 }
               />
             )}
-            {dialog?.mode !== "edit" && (
+            {["create", "password"].includes(dialog?.mode) && (
               <PasswordField
                 value={form.password || ""}
                 onChange={(v) => setForm({ ...form, password: v })}
@@ -512,6 +563,7 @@ export default function UsersPage() {
           </Button>
           <Button
             variant="contained"
+            color={dialog?.mode === "delete" ? "error" : "primary"}
             onClick={submit}
             disabled={busy || !canSave}
           >
@@ -519,7 +571,9 @@ export default function UsersPage() {
               ? "Create"
               : dialog?.mode === "edit"
                 ? "Save"
-                : "Reset password"}
+                : dialog?.mode === "delete"
+                  ? "Delete permanently"
+                  : "Reset password"}
           </Button>
         </DialogActions>
       </Dialog>

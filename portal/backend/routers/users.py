@@ -3,11 +3,12 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import ROLES, User
+from ..models import ROLES, LoginAttempt, User
+from ..models import PasswordReset as PasswordResetRow
 from ..security import audit, hash_password, require_role
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -143,4 +144,23 @@ def reset_password(uid: int, body: PasswordReset, request: Request, admin: User 
     u.password_hash = hash_password(body.password)
     db.commit()
     audit(db, admin.email, "user.password_reset", u.email, _ip(request))
+    return {"ok": True}
+
+
+@router.delete("/{uid}")
+def delete_user(uid: int, request: Request, admin: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """Delete a user permanently. Their past approvals, requests and audit entries stay (they are stored by email)."""
+    u = db.get(User, uid)
+    if not u:
+        raise HTTPException(404, "User not found")
+    if u.id == admin.id:
+        raise HTTPException(400, "You cannot delete your own account")
+    if u.role == "super_admin" and not _other_active_admins(db, u.id):
+        raise HTTPException(400, "This is the last active Super Admin - it cannot be deleted")
+    email, label = u.email, ROLE_LABELS.get(u.role, u.role)
+    db.execute(delete(PasswordResetRow).where(PasswordResetRow.user_id == u.id))
+    db.execute(delete(LoginAttempt).where(LoginAttempt.email == email))
+    db.delete(u)
+    db.commit()
+    audit(db, admin.email, "user.delete", f"{email} ({label}) deleted permanently", _ip(request))
     return {"ok": True}
