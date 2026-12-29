@@ -60,12 +60,12 @@ def get_analysis(workflow):
         return None
     x["status"], x["status_label"] = _status(x, waiting)
     names = sorted({q["rfq"] for p in x["comparison"] for q in p["quotes"]})
-    orders = {o["id"]: o["name"] for o in odoo().search_read("purchase.order", [["name", "in", names]], ["name"])}
+    orders = {o["id"]: o for o in odoo().search_read("purchase.order", [["name", "in", names]], ["name", "state"])}
     files = odoo().search_read("ir.attachment", [["res_model", "=", "purchase.order"], ["res_id", "in", list(orders)]],
                                ["name", "mimetype", "res_id"], order="id") if orders else []
-    x["rfqs"] = {name: {"id": oid, "files": [{"id": f["id"], "name": f["name"], "type": f["mimetype"]} for f in files
+    x["rfqs"] = {po["name"]: {"id": oid, "state": po["state"], "files": [{"id": f["id"], "name": f["name"], "type": f["mimetype"]} for f in files
                                               if f["res_id"] == oid and not f["name"].startswith("Supplier_Comparison_")]}
-                 for oid, name in orders.items()}
+                 for oid, po in orders.items()}
     return x
 
 

@@ -25,7 +25,7 @@ def document(rfq, name):
 
 
 def save(rfq, data, person, source):
-    lock = scheduler.quotes_lock()
+    lock = scheduler.job_lock("uc1_quotes")
     if not lock.acquire(blocking=False):     # the bot writes the same file
         raise BotBusy("The bot is reading or comparing quotations right now. Please try again in a minute.")
     try:

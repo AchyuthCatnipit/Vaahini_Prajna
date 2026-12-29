@@ -218,6 +218,11 @@ def complete_task(task_id, user, feedback):
     _log({"user": user.email, "flow": "task", "task": rows[0]["summary"], "feedback": feedback})
 
 
+def decision_lock():
+    """Held while an approval is being processed."""
+    return _lock
+
+
 def is_pending(key):
     return any(x["key"] == key and x["pending"] for x in pending_list(force=True))
 

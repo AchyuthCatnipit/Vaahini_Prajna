@@ -24,6 +24,7 @@ import { can } from "../auth/permissions";
 import PageHeader from "../components/PageHeader";
 import DetailActions from "../components/DetailActions";
 import { SectionCard, StatTile } from "../components/Section";
+import CancelOrders from "../components/CancelOrders";
 import { AnalysisStatus } from "./QuotationAnalysisPage";
 import { d, dt, inr, num } from "../utils/format";
 
@@ -277,6 +278,13 @@ export default function QuotationDetailPage() {
     x?.status === "waiting" &&
     can(user, "approve.uc1") &&
     can(user, "approvals.view");
+  // After a rejection the RFQs stay open in the ERP until somebody closes them
+  const openRfqs =
+    x && x.status !== "waiting"
+      ? Object.entries(x.rfqs || {})
+          .filter(([, r]) => r.state === "draft" || r.state === "sent")
+          .map(([reference, r]) => ({ id: r.id, reference, state: r.state }))
+      : [];
   const quotes = x ? x.comparison.reduce((n, p) => n + p.quotes.length, 0) : 0;
 
   return (
@@ -326,6 +334,7 @@ export default function QuotationDetailPage() {
             >
               Report PDF
             </Button>
+            <CancelOrders orders={openRfqs} onDone={load} />
             {mayApprove && (
               <Button
                 variant="contained"

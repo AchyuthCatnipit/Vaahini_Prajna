@@ -26,6 +26,7 @@ import EditNoteIcon from "@mui/icons-material/EditNote";
 import api, { errorText } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../auth/permissions";
+import CancelOrders from "./CancelOrders";
 import { SectionCard } from "./Section";
 import { d, num } from "../utils/format";
 
@@ -416,7 +417,14 @@ export default function UnreadQuotations({ refresh }) {
                         color={STATUS[r.status][1]}
                       />
                     </TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                      <CancelOrders
+                        size="small"
+                        orders={[
+                          { id: r.id, reference: r.rfq, state: "sent" },
+                        ]}
+                        onDone={load}
+                      />{" "}
                       {can(user, "quotes.enter") && (
                         <Button
                           size="small"

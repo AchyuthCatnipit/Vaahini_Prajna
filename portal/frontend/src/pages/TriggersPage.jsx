@@ -59,6 +59,12 @@ const OUTCOME = {
   },
 };
 
+const ACTION_NEEDED = {
+  title: "Action needed",
+  icon: <InfoIcon sx={{ color: "#FFA726", fontSize: 40 }} />,
+  color: "#FFA726",
+};
+
 // What each bot's result means, in its own words
 const BOT_RESULT = {
   uc1_requests: { ok: "RFQs created & emailed", skipped: "No new requests" },
@@ -93,7 +99,12 @@ function ResultChip({ result, trigger }) {
 
 function RunDialog({ run, onHide, onClose }) {
   if (!run) return null;
-  const outcome = run.result ? OUTCOME[run.result] : null;
+  // "Skipped" normally means nothing to do, but here a person has to enter a quotation
+  const outcome = !run.result
+    ? null
+    : run.result === "skipped" && /enter it by hand/i.test(run.message || "")
+      ? ACTION_NEEDED
+      : OUTCOME[run.result];
   return (
     <Dialog
       open={run.visible}

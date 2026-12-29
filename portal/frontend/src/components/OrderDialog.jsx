@@ -19,6 +19,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import SmartToyIcon from "@mui/icons-material/SmartToy";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import DataGrid from './AppGrid';
+import CancelOrders from "./CancelOrders";
 import api, { errorText } from "../api";
 import { SANMAR } from "../theme";
 import { PickStatus, PoStatus, ReceiptStatus, billingLabel } from "./Chips";
@@ -298,7 +299,7 @@ export function OrderView({ o, onOpenReceipt }) {
 
 export default function OrderDialog({ id, onClose }) {
   const navigate = useNavigate();
-  const { o, error } = useOrder(id);
+  const { o, error, reload } = useOrder(id);
   const goPage = (path) => {
     onClose();
     navigate(path);
@@ -312,6 +313,7 @@ export default function OrderDialog({ id, onClose }) {
         </Typography>
         {o && <PoStatus state={o.state} />}
         {o && <ReceiptStatus value={o.receipt_status} />}
+        {o && <CancelOrders orders={[o]} onDone={reload} />}
         <Tooltip title="Open as full page">
           <IconButton onClick={() => goPage(`/purchase/order/${id}`)}>
             <OpenInNewIcon />

@@ -34,6 +34,7 @@ const HELP = [
       "The recommended vendor is green. Differences from your request or from the ERP are shown in orange.",
       "Open the original quotation or the PDF report from the page. Both are also attached to the RFQ in the ERP.",
       "If a vendor has not answered by email or the AI could not read the quotation, use Enter quotation to type it in.",
+      "After a rejection, use Cancel to close the RFQs that are still open.",
       "The AI only recommends. The Procurement Manager approves or rejects.",
     ],
   ],

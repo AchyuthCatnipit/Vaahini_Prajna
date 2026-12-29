@@ -36,7 +36,7 @@ def event_area(f):
     text = re.sub(r"<[^>]+>", " ", f.get("text") or "")
     if re.search(r"comparison ready|selection APPROVED|selection REJECTED", text, re.I):
         return "approval"
-    if re.search(r"Purchase Order confirmed", text, re.I):
+    if re.search(r"Purchase Order (confirmed|cancelled)", text, re.I):
         return "po_confirmed"
     if re.search(r"Escalation", text, re.I):
         return "escalation"

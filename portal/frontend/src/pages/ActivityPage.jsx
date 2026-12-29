@@ -38,7 +38,7 @@ const EVENTS = [
   [/selection APPROVED/i, "Approved", "success"],
   [/selection REJECTED/i, "Rejected", "error"],
   [/Purchase Order confirmed/i, "PO Confirmed", "success"],
-  [/RFQ cancelled/i, "Cancelled", "error"],
+  [/(RFQ|Purchase Order) cancelled/i, "Cancelled", "error"],
   [/received at gate/i, "Challan Received", "info"],
   [/Goods received/i, "Goods Received", "success"],
   [/backorder/i, "Backorder", "warning"],

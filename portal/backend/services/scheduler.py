@@ -72,9 +72,9 @@ def _po_module(name):
     return importlib.import_module(name)
 
 
-def quotes_lock():
-    """Held while the quotations bot runs: it and the portal write the same file."""
-    return _running["uc1_quotes"]
+def job_lock(tid):
+    """Held while this bot runs, so the portal does not change the same orders or files at that moment."""
+    return _running[tid]
 
 
 def _with_note(ids, text):

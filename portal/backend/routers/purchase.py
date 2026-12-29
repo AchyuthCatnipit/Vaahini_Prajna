@@ -1,12 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
-from portal.backend.permissions import allow
-
-from ..security import require_role
-from ..services import odoo_data
+from ..db import get_db
+from ..permissions import allow, can
+from ..security import audit
+from ..services import cancel_orders, odoo_data
 from ..services import match as po_match
-from fastapi import Depends
-from ..permissions import allow
 
 router = APIRouter(prefix="/api/purchase", tags=["purchase"],
                    dependencies=[Depends(allow("purchase.view"))])
@@ -24,6 +24,27 @@ def order(po_id: int):
     if not data:
         raise HTTPException(404, "Purchase order not found")
     return data
+
+
+class Cancel(BaseModel):
+    reason: str = Field(max_length=300)
+    inform_vendor: bool = True
+
+
+@router.post("/orders/{po_id}/cancel")
+def cancel_order(po_id: int, body: Cancel, request: Request, user=Depends(allow("rfq.cancel")), db: Session = Depends(get_db)):
+    reason = body.reason.strip()
+    if len(reason) < 3:
+        raise HTTPException(400, "Please give a reason")
+    try:
+        result = cancel_orders.cancel(po_id, reason, user.full_name, body.inform_vendor, can(user, "po.cancel"))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except cancel_orders.NotAllowed as e:
+        raise HTTPException(409, str(e))
+    audit(db, user.email, "po.cancelled" if result["was_po"] else "rfq.cancelled", f"{result['reference']}: {reason}",
+          request.client.host if request.client else "")
+    return result
 
 
 @router.get("/vendors")

@@ -38,6 +38,7 @@ RULES = [
     (r"selection APPROVED", "approved", "success", "Supplier selection approved"),
     (r"selection REJECTED", "rejected", "error", "Supplier selection rejected"),
     (r"Purchase Order confirmed", "po", "success", "Purchase order confirmed and emailed"),
+    (r"Purchase Order cancelled", "po_cancelled", "warning", "Purchase order cancelled"),
     (r"RFQ cancelled", "cancel", "info", "RFQ cancelled"),
     (r"received at gate", "challan", "warning", "Challan received - warehouse check needed"),
     (r"Goods received", "receipt", "success", "Goods received - stock updated"),
@@ -146,7 +147,7 @@ KIND_PERM = {
     "ai_quote_failed": "notify.purchase", "cancel": "notify.purchase", "reminder": "notify.purchase",
     "escalation": "notify.purchase", "task_done": "notify.purchase",
     "approval": "notify.approval", "approved": "notify.approval", "rejected": "notify.approval",
-    "po": "notify.po",
+    "po": "notify.po", "po_cancelled": "notify.po", "quote_by_hand": "notify.purchase",
     "challan": "notify.warehouse", "receipt": "notify.warehouse",
     "low_stock": "notify.stock", "reorder": "notify.stock", "reorder_replaced": "notify.stock",
 }

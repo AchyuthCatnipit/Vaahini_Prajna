@@ -3,6 +3,7 @@ import { Alert, Box, Card, CircularProgress, Stack } from "@mui/material";
 import PageHeader from "../components/PageHeader";
 import DetailActions from "../components/DetailActions";
 import { OrderView, useOrder } from "../components/OrderDialog";
+import CancelOrders from "../components/CancelOrders";
 import { PoStatus, ReceiptStatus } from "../components/Chips";
 
 export default function PurchaseOrderPage() {
@@ -24,6 +25,8 @@ export default function PurchaseOrderPage() {
         <Stack direction="row" spacing={1}>
           <PoStatus state={o.state} />
           <ReceiptStatus value={o.receipt_status} />
+          <Box sx={{ flexGrow: 1 }} />
+          <CancelOrders orders={[o]} onDone={reload} />
         </Stack>
       )}
       {error && <Alert severity="error">{error}</Alert>}
