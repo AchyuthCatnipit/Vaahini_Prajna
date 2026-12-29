@@ -344,7 +344,7 @@ export default function QuotationDetailPage() {
             />
           </Box>
           {x.summary && (
-            <SectionCard title="AI Summary">
+            <SectionCard title="Summary">
               <Typography>{x.summary}</Typography>
             </SectionCard>
           )}

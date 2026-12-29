@@ -128,20 +128,68 @@ def _text_ok(text, allowed):
     return True
 
 
-def _rule_reason(p, q):
-    """Plain factual reason, used when the AI's reason contains figures that are not in the quotations."""
+def _days_late(p, q):
+    """Days after the required date (0 = on time or no date asked)."""
+    if q["meets_deadline"] or not p.get("required_by"):
+        return 0
+    return (date.fromisoformat(q["expected_date"]) - date.fromisoformat(p["required_by"])).days
+
+
+def _factual_reason(p, q):
+    """Why this offer: price position, delivery, specification and terms. Written by Python from the ERP figures,
+    because an AI can state 'lower total' or 'on time' with correct figures and still be wrong."""
     n = len(p["quotes"])
-    if n == 1:
-        return f"Only quotation received (total incl. GST Rs {q['total_incl_gst']:,.2f})."
     cheapest = min(p["quotes"], key=lambda x: x["total_incl_gst"])
-    if cheapest["vendor"] == q["vendor"]:
-        when = ", arrives by the required date" if q["meets_deadline"] else ""
-        return f"Lowest total incl. GST (Rs {q['total_incl_gst']:,.2f}) of {n} quotations{when}."
-    why = ("is out of stock" if not cheapest["available"] else
-           "does not match the required specification" if cheapest.get("spec_status") == "mismatch" else
-           "misses the required date" if not cheapest["meets_deadline"] else "was not selected")
-    return (f"Total incl. GST Rs {q['total_incl_gst']:,.2f}; the cheaper quote from {cheapest['vendor']} "
-            f"(Rs {cheapest['total_incl_gst']:,.2f}) {why}.")
+    total = f"Rs {q['total_incl_gst']:,.2f} incl. GST"
+    if n == 1:
+        out = [f"Only quotation received ({total})."]
+    elif q["total_incl_gst"] <= cheapest["total_incl_gst"]:
+        out = [f"Lowest total of {n} quotations ({total})."]
+    else:
+        why = [text for wrong, text in (
+            (not cheapest["available"], "it is out of stock"),
+            (cheapest.get("spec_status") == "mismatch", "it does not match the required specification"),
+            (_days_late(p, cheapest) and not _days_late(p, q), "it misses the required date")) if wrong]
+        out = [f"Total {total}, which is Rs {q['total_incl_gst'] - cheapest['total_incl_gst']:,.2f} more than the cheapest "
+               f"quotation from {cheapest['vendor']}. " + (f"That one was passed over because {' and '.join(why)}." if why else
+               "The cheaper one has no blocking problem, so please check this choice.")]
+    late = _days_late(p, q)
+    if late:
+        all_late = n > 1 and all(_days_late(p, x) for x in p["quotes"])
+        out.append(f"Arrives {_d(q['expected_date'])}, {late} day(s) AFTER the required date {_d(p['required_by'])}"
+                   + ("; no supplier can deliver on time." if all_late else "."))
+    else:
+        out.append(f"Arrives {_d(q['expected_date'])}" + (", by the required date." if p.get("required_by") else "."))
+    if not q["available"]:
+        out.append("The supplier reports it OUT OF STOCK.")
+    if q.get("spec_status", "no_requirement") != "no_requirement":
+        out.append(f"The offer {SPEC_LABELS[q['spec_status']]}." if q["spec_status"] in ("match", "partial", "mismatch")
+                   else f"{SPEC_LABELS[q['spec_status']].capitalize()}.")
+    if any((p.get("requirement") or {}).get(k) for k in ("warranty", "payment_terms")):
+        out.append("It differs from the requested commercial terms (see deviations)." if q.get("deviations")
+                   else "Warranty and payment terms are as requested.")
+    return " ".join(out)
+
+
+def _factual_summary(comparison, selection):
+    """2-4 sentences for the top of the report, from the ERP figures."""
+    vendors = sorted({s["vendor"] for s in selection})
+    by_code = {p["product_code"]: p for p in comparison}
+    chosen = [(by_code[s["product_code"]], next(q for q in by_code[s["product_code"]]["quotes"] if q["vendor"] == s["vendor"]))
+              for s in selection]
+    out = [f"{len(selection)} product(s) and {sum(len(p['quotes']) for p in comparison)} quotation(s) compared. "
+           f"Recommended: {', '.join(vendors)}, total Rs {sum(s['total_incl_gst'] for s in selection):,.2f} incl. GST."]
+    dearer = [p["product_code"] for p, q in chosen if q["total_incl_gst"] > min(x["total_incl_gst"] for x in p["quotes"])]
+    late = [p["product_code"] for p, q in chosen if _days_late(p, q)]
+    if dearer:
+        out.append(f"Not the cheapest offer for {', '.join(dearer)}: the reason is given with the product.")
+    out.append(f"Delivery is later than the required date for {', '.join(late)}." if late else
+               "All recommended offers arrive by the required date." if all(p.get("required_by") for p, _ in chosen) else "")
+    return " ".join(x for x in out if x)
+
+
+# Price and delivery claims are facts: Python writes them, so the same claim from the AI is not shown
+CLAIM_RE = re.compile(r"\b(cheap\w*|lower|lowest|less expensive|on time|in time|deadline|required date|by the required)\b", re.I)
 
 
 def _d(iso):
@@ -286,13 +334,13 @@ def run_supplier_comparison_crew(comparison):
     summarise = Task(
         description=(
             "Using the analyst's recommendations, write for the Procurement Manager:\n"
-            "- summary: 2-3 sentences on the overall selection (which vendors, and why in words)\n"
             "- risks: up to 4 short points to watch (specification, warranty, payment terms, delivery, stock, single "
             "quotation, price rises, vendors who did not reply)\n"
+            "Do not say which offer is cheaper or whether a delivery is on time: the system states that itself.\n"
             "Do NOT write any prices, amounts, quantities, percentages or dates - the system adds all figures "
             "from the ERP. Refer to vendors and products by name.\n"
-            'Return ONLY JSON: {"summary": "...", "risks": ["...", "..."]}'),
-        expected_output="A JSON object with summary and risks.",
+            'Return ONLY JSON: {"risks": ["...", "..."]}'),
+        expected_output="A JSON object with risks.",
         agent=writer, context=[analyse])
 
     start = time.time()
@@ -313,22 +361,20 @@ def run_supplier_comparison_crew(comparison):
         notes = {}
     allowed = _allowed_numbers(comparison)
     rejected = 0
-    summary = str(notes.get("summary") or "").strip()
-    if not _text_ok(summary, allowed):
-        summary, rejected = "", rejected + 1
     risks = []
     for r in (notes.get("risks") or [])[:4]:
+        if CLAIM_RE.search(str(r)):
+            continue
         if _text_ok(str(r), allowed):
             risks.append(str(r).strip())
         else:
             rejected += 1
-    return {"recommendations": recs, "summary": summary, "risks": risks, "ai_text_rejected": rejected,
+    return {"recommendations": recs, "summary": "", "risks": risks, "ai_text_rejected": rejected,
             "report_markdown": "", "tokens": total_tokens + review_tokens}
 
 
 def check_recommendations(comparison, crew_result):
-    """Every AI choice must be a real, valid quote, and every figure in its reason must be real."""
-    allowed = _allowed_numbers(comparison)
+    """Every AI choice must be a real, valid quote. The reason and the summary are written from the ERP figures."""
     checked, warnings = [], []
     for p in comparison:
         code = p["product_code"]
@@ -337,16 +383,16 @@ def check_recommendations(comparison, crew_result):
         if not quote:
             warnings.append(f"{code}: AI gave no valid vendor - using rule-based choice")
             quote = next(q for q in p["quotes"] if q["vendor"] == p["rule_based_choice"])
-            reason = _rule_reason(p, quote)
         else:
-            reason = str(rec.get("reason", "")).strip()
-            if not reason or not _text_ok(reason, allowed):
-                warnings.append(f"{code}: AI reason contained figures not in the quotations - replaced with a factual reason")
-                reason = _rule_reason(p, quote)
             if not quote["available"]:
                 warnings.append(f"{code}: AI chose {quote['vendor']} which is OUT OF STOCK")
             if quote["vendor"] != p["rule_based_choice"]:
                 warnings.append(f"{code}: AI chose {quote['vendor']}, rules suggest {p['rule_based_choice']}")
+        reason = _factual_reason(p, quote)
+        late = _days_late(p, quote)
+        if late:
+            warnings.append(f"{quote['vendor']} ({quote['rfq']}, recommended): {code}: arrives {_d(quote['expected_date'])}, "
+                            f"{late} day(s) after the required date")
         # Differences from the RFQ / supplier master: all of them for the chosen vendor, real problems for the others
         for q in p["quotes"]:
             chosen = q["vendor"] == quote["vendor"]
@@ -369,6 +415,7 @@ def check_recommendations(comparison, crew_result):
                         "expected_date": quote["expected_date"], "reason": reason})
     if crew_result.get("ai_text_rejected"):
         warnings.append(f"{crew_result['ai_text_rejected']} AI sentence(s) with invented figures were removed")
+    crew_result["summary"] = _factual_summary(comparison, checked)
     return {"selection": checked, "warnings": warnings,
             "grand_total": round(sum(s["total_incl_gst"] for s in checked), 2)}
 
