@@ -1,11 +1,17 @@
 """Use Case 1 keywords: read purchase requests and validate them against Odoo."""
+import sys
 from datetime import date, datetime
 from pathlib import Path
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 
 from shared.odoo_client import OdooClient
+
+import requirements_store as reqs
 
 _odoo = None
 
@@ -122,6 +128,7 @@ def validate_requests(requests):
             "preferred_supplier": pref,
             "supplier_id": supplier["id"] if supplier else None,
             "required_by": required_by.isoformat() if required_by else "",
+            **{key: reqs.clean(req.get(label)) for key, label in reqs.FIELDS},
             "status": "INVALID" if issues else "VALID",
             "issues": "; ".join(issues) if issues else "-",
             "available_vendors": ", ".join(vendors) if vendors else "-",
@@ -220,6 +227,9 @@ def create_draft_rfqs(options):
             for r, v in data["lines"]:
                 line = {"product_id": r["product_id"], "product_qty": r["quantity"],
                         "price_unit": v["price"]}
+                described = reqs.vendor_text(r["product_code"], r["product_name"], r)
+                if described:
+                    line["name"] = described      # the vendor sees the requirements in the RFQ PDF
                 if r["required_by"]:
                     line["date_planned"] = f"{r['required_by']} 10:00:00"
                 lines.append((0, 0, line))
@@ -228,6 +238,9 @@ def create_draft_rfqs(options):
                                                    "origin": origin, "order_line": lines})
             po = odoo.read("purchase.order", [po_id], ["id", "name", "amount_total"])[0]
             status = "created"
+            made = odoo.search_read("purchase.order.line", [["order_id", "=", po_id]], ["id"], order="id")
+            reqs.save({l["id"]: {"required_by": r["required_by"], **{k: r[k] for k, _ in reqs.FIELDS}}
+                       for l, (r, _) in zip(made, data["lines"])})
         rfqs.append({"rfq": po["name"], "rfq_id": po["id"], "vendor": data["vendor"]["name"],
                      "email": data["vendor"]["email"], "requests": req_ids,
                      "lines": len(data["lines"]), "amount_total": po["amount_total"],
@@ -329,10 +342,7 @@ def check_rfq_email_received(rfq_name, email):
 import html
 import re
 import shutil
-import sys
 
-if str(Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
 import quote_files as qf  # noqa: E402
 
 MAILPIT_BASE = "http://localhost:8025/api/v1"

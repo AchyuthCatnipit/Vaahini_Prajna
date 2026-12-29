@@ -1,7 +1,7 @@
 """Demo vendors for Prajna: reply to every open RFQ with a scanned PDF, a PDF with GST-inclusive prices, or an Excel.
 
   python vaahini-po\\create_sample_quote_files.py
-  python vaahini-po\\create_sample_quote_files.py --errors    (2nd vendor: wrong GSTIN, quantity and GST rate)
+  python vaahini-po\\create_sample_quote_files.py --errors    (last vendor: cheapest, but wrong GSTIN, quantity and GST rate)
 
 Only RFQs that are sent and have no reply yet get one. Prices are made up from the RFQ price.
 """
@@ -128,13 +128,13 @@ def main():
                 continue
             lines = odoo.search_read("purchase.order.line", [["order_id", "=", r["id"]]],
                                      ["product_id", "product_qty", "price_unit"])
-            bad = errors and k == 1
+            bad = errors and i == len(rfqs) - 1
             gst = 12 if bad else 18
             q = {"rfq": r["name"], "vendor": partner["name"], "gst": gst, "incl": GST_INCL[k],
                  "gstin": WRONG_GSTIN if bad else GSTIN.get(partner["name"], "-"),
                  "days": DAYS[k], "warranty": WARRANTY[k], "payment": PAYMENT[k],
                  "lines": [(l["product_id"][1], l["product_qty"] * (0.8 if bad else 1),
-                            round((l["price_unit"] or 100) * FACTOR[k] * (1 + gst / 100 if GST_INCL[k] else 1), 2),
+                            round((l["price_unit"] or 100) * (0.85 if bad else FACTOR[k]) * (1 + gst / 100 if GST_INCL[k] else 1), 2),
                             SPEC[k] if l["product_id"][1].startswith("[P001]") else "")
                            for l in lines]}
             msg = EmailMessage()

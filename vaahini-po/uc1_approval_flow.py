@@ -154,7 +154,19 @@ def _show_selection(values):
     for s in checked.get("selection", []):
         print(f"  {s['product_code']} -> {s['vendor']} ({s['rfq']}) Rs {s['total_incl_gst']:,.2f}")
     print(f"  Grand total incl. GST: Rs {checked.get('grand_total', 0):,.2f}")
-    print(f"  Warnings: {checked.get('warnings', [])}")
+    chosen = {s["product_code"]: s["vendor"] for s in checked.get("selection", [])}
+    for p in values.get("comparison") or []:
+        print(f"\n  {p['product']} x {p['qty']:g} - all quotations:")
+        for q in sorted(p["quotes"], key=lambda x: x["total_incl_gst"]):
+            mark = "RECOMMENDED" if q["vendor"] == chosen.get(p["product_code"]) else ""
+            print(f"  * {q['vendor']} ({q['rfq']}) Rs {q['total_incl_gst']:,.2f} incl. GST, "
+                  f"arrives {cq._d(q['expected_date'])} {mark}".rstrip())
+            for line in cq.offer_lines(q):
+                print(f"      {line}")
+    warnings = checked.get("warnings", [])
+    print(f"\n  Warnings: {len(warnings) or 'none'}")
+    for w in warnings:
+        print(f"    - {w}")
     print(f"  Report: {values.get('report_path')}")
 
 
@@ -174,6 +186,8 @@ def _show_confirmation(results):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")   # supplier texts can hold characters a Windows console cannot show
     parser = argparse.ArgumentParser(description="UC1 approval workflow")
     parser.add_argument("command", choices=["start", "status", "approve", "reject", "confirm"])
     parser.add_argument("--by", default="Procurement Manager")

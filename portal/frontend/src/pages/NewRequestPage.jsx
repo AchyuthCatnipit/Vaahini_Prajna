@@ -52,6 +52,9 @@ const blank = () => ({
   required_by: "",
   preferred_supplier: "",
   remarks: "",
+  specification: "",
+  warranty: "",
+  payment_terms: "",
 });
 const plus = (days) => {
   const d = new Date();
@@ -128,6 +131,21 @@ function CheckResults({ results }) {
                 {r.preferred_supplier && ` · ${r.preferred_supplier}`}
               </Typography>
             </Box>
+            {(r.specification || r.warranty || r.payment_terms) && (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ mt: 0.5 }}
+              >
+                {[
+                  r.specification && `Specification: ${r.specification}`,
+                  r.warranty && `Warranty: ${r.warranty}`,
+                  r.payment_terms && `Payment: ${r.payment_terms}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Typography>
+            )}
             {!r.ok && (
               <Typography variant="body2" sx={{ color: "#F44336", mt: 0.5 }}>
                 {r.issues.join(" · ")}
@@ -496,6 +514,42 @@ export default function NewRequestPage() {
                       </span>
                     </Tooltip>
                   </Box>
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gap: 1.5,
+                      mt: 1.5,
+                      gridTemplateColumns: { xs: "1fr", md: "2fr 1fr 1fr" },
+                    }}
+                  >
+                    <TextField
+                      label="Required specification (optional)"
+                      placeholder="e.g. 75 GSM, A4, bright white"
+                      value={r.specification}
+                      slotProps={{ htmlInput: { maxLength: 250 } }}
+                      onChange={(e) =>
+                        setRow(r.key, { specification: e.target.value })
+                      }
+                    />
+                    <TextField
+                      label="Warranty (optional)"
+                      placeholder="e.g. 12 months"
+                      value={r.warranty}
+                      slotProps={{ htmlInput: { maxLength: 100 } }}
+                      onChange={(e) =>
+                        setRow(r.key, { warranty: e.target.value })
+                      }
+                    />
+                    <TextField
+                      label="Payment terms (optional)"
+                      placeholder="e.g. 30 days credit"
+                      value={r.payment_terms}
+                      slotProps={{ htmlInput: { maxLength: 100 } }}
+                      onChange={(e) =>
+                        setRow(r.key, { payment_terms: e.target.value })
+                      }
+                    />
+                  </Box>
                 </Card>
               );
             })}
@@ -547,7 +601,8 @@ export default function NewRequestPage() {
           <Stack spacing={2}>
             <Typography color="text.secondary">
               Use the template columns: Department, Requested By, Product Code,
-              Quantity, Preferred Supplier, Required By (YYYY-MM-DD), Remarks.
+              Quantity, Preferred Supplier, Required By (YYYY-MM-DD), Remarks,
+              and if needed Specification, Warranty, Payment Terms.
               The Request ID is filled automatically.
             </Typography>
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>

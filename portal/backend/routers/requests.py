@@ -8,7 +8,7 @@ from datetime import date, datetime
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..config import ROOT
@@ -29,7 +29,7 @@ import po_library  # noqa: E402  (the same validation the UC1 bot uses)
 
 router = APIRouter(prefix="/api/requests", tags=["requests"], dependencies=[Depends(allow("requests.create"))])
 HEADERS = ["Request ID", "Department", "Requested By", "Product Code", "Product Name", "Quantity",
-           "Preferred Supplier", "Required By", "Remarks"]
+           "Preferred Supplier", "Required By", "Remarks", "Specification", "Warranty", "Payment Terms"]
 REQUESTS_FILE = ROOT / "vaahini-po" / "input" / "purchase_requests.xlsx"
 HISTORY = ROOT / "logs" / "purchase_requests.jsonl"
 MAX_ROWS = 200
@@ -46,6 +46,9 @@ class Row(BaseModel):
     preferred_supplier: str = ""
     required_by: str = ""
     remarks: str = ""
+    specification: str = Field("", max_length=250)    # what the vendor must offer (all three are optional)
+    warranty: str = Field("", max_length=100)
+    payment_terms: str = Field("", max_length=100)
 
 
 class Rows(BaseModel):
@@ -71,7 +74,8 @@ def _as_request(r: Row):
     return {"Request ID": r.request_id, "Department": r.department, "Requested By": r.requested_by,
             "Product Code": r.product_code, "Product Name": r.product_name, "Quantity": r.quantity,
             "Preferred Supplier": r.preferred_supplier or None, "Required By": r.required_by or None,
-            "Remarks": r.remarks or None}
+            "Remarks": r.remarks or None, "Specification": r.specification or None,
+            "Warranty": r.warranty or None, "Payment Terms": r.payment_terms or None}
 
 
 NO_PROBLEM = {"", "-", "none", "ok", "valid", "nan"}
@@ -145,7 +149,8 @@ async def upload(file: UploadFile = File(...), user=Depends(get_current_user)):
                         requested_by=_text(d.get("Requested By")), product_code=_text(d.get("Product Code")),
                         product_name=_text(d.get("Product Name")), quantity=_num(d.get("Quantity")),
                         preferred_supplier=_text(d.get("Preferred Supplier")), required_by=_text(d.get("Required By")),
-                        remarks=_text(d.get("Remarks"))))
+                        remarks=_text(d.get("Remarks")), specification=_text(d.get("Specification"))[:250],
+                        warranty=_text(d.get("Warranty"))[:100], payment_terms=_text(d.get("Payment Terms"))[:100]))
     if not rows:
         raise HTTPException(400, "The file has no request rows")
     if len(rows) > MAX_ROWS:
@@ -177,7 +182,8 @@ def submit(body: Rows, request: Request, user=Depends(get_current_user), db: Ses
     ws.append(HEADERS)
     for c in valid:
         ws.append([c["request_id"], c["department"] or None, c["requested_by"], c["product_code"], c["product_name"],
-                   c["quantity"], c["preferred_supplier"] or None, c["required_by"], c["remarks"] or None])
+                   c["quantity"], c["preferred_supplier"] or None, c["required_by"], c["remarks"] or None,
+                   c["specification"] or None, c["warranty"] or None, c["payment_terms"] or None])
     REQUESTS_FILE.parent.mkdir(parents=True, exist_ok=True)
     wb.save(REQUESTS_FILE)
 
@@ -249,8 +255,9 @@ def template(user=Depends(get_current_user)):
     ws.title = "Requests"
     ws.append(HEADERS)
     ws.append(["(filled automatically)", "Packing", "Your name", "P002", "Corrugated Carton Box 18x12x12", 500,
-               "Mysore Packaging Co", date.today().isoformat(), "Example row - replace or delete"])
-    for col, width in zip("ABCDEFGHI", (22, 14, 18, 14, 34, 10, 26, 14, 30)):
+               "Mysore Packaging Co", date.today().isoformat(), "Example row - replace or delete",
+               "5 ply, 150 GSM kraft", "", "30 days credit"])
+    for col, width in zip("ABCDEFGHIJKL", (22, 14, 18, 14, 34, 10, 26, 14, 30, 34, 16, 22)):
         ws.column_dimensions[col].width = width
     buf = io.BytesIO()
     wb.save(buf)
