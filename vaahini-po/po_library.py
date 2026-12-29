@@ -82,7 +82,8 @@ def validate_requests(requests):
             else:
                 product = found[0]
                 infos = odoo.search_read("product.supplierinfo",
-                                         [["product_tmpl_id", "=", product["product_tmpl_id"][0]]],
+                                         [["product_tmpl_id", "=", product["product_tmpl_id"][0]],
+                                          ["partner_id.active", "=", True]],
                                          ["partner_id", "price", "delay"], order="price")
                 vendor_ids = {i["partner_id"][0] for i in infos}
                 vendors = [f"{i['partner_id'][1]} (Rs {i['price']:g}, {i['delay']} days)" for i in infos]
@@ -177,7 +178,7 @@ def get_vendor_options(results):
             continue
         tmpl_id = odoo.read("product.product", [r["product_id"]],
                             ["product_tmpl_id"])[0]["product_tmpl_id"][0]
-        infos = odoo.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl_id]],
+        infos = odoo.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl_id], ["partner_id.active", "=", True]],
                                  ["partner_id", "price", "delay"], order="price")
         partner_ids = [i["partner_id"][0] for i in infos]
         emails = {p["id"]: p["email"] or "" for p in

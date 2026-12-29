@@ -29,6 +29,7 @@ import OrderDialog from "../components/OrderDialog";
 import { PoStatus, ReceiptStatus, billingLabel } from "../components/Chips";
 import { d, dt, inr, num } from "../utils/format";
 import PageHeader from "../components/PageHeader";
+import { ArchivedButton, VendorButton } from "../components/MasterData";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../auth/permissions";
 
@@ -214,6 +215,15 @@ export default function PurchasePage() {
         onRefresh={() => setReload((n) => n + 1)}
         actions={
           <Stack direction="row" spacing={1}>
+            {tab === "vendors" && (
+              <>
+                <ArchivedButton
+                  kind="vendors"
+                  onRestored={() => setReload((n) => n + 1)}
+                />
+                <VendorButton />
+              </>
+            )}
             <Button
               variant="outlined"
               startIcon={<EmojiEventsIcon />}

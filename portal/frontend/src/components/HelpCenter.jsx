@@ -68,6 +68,7 @@ const HELP = [
       "Tiles: spend, POs, on-time %, late deliveries and delivery issues.",
       "Prices: this vendor vs other vendors for the same products.",
       "Click an order to open the purchase order.",
+      "Procurement Manager: Edit vendor, Add product price and Archive change the ERP from here.",
     ],
   ],
   [
@@ -88,6 +89,7 @@ const HELP = [
       "New purchase request starts UC1: RFQs -> vendor quotes -> AI comparison -> your approval.",
       "Search by PO number, vendor or product. Use the toolbar to filter, choose columns or export.",
       "Click any row to see the order; the arrow opens it as a full page.",
+      "Vendors tab: Add vendor, then open the vendor and add the products it supplies with their prices.",
     ],
   ],
   [
@@ -98,6 +100,7 @@ const HELP = [
       "Tiles: on hand, incoming, forecast and min / max. LOW means below minimum.",
       "The chart shows stock day by day with the min and max lines.",
       "Vendors shows who supplies it, their price and lead time - Cheapest and Fastest are tagged.",
+      "Procurement Manager: Edit product changes GST and min / max stock. A product needs a vendor price before it can be requested.",
     ],
   ],
   [
@@ -116,6 +119,7 @@ const HELP = [
     [
       "Upload challan: for paper or walk-in deliveries, upload a PDF or photo - the AI reads and checks it.",
       "Click a product in Stock Levels to see its history and vendors.",
+      "Add product (Procurement Manager) creates a new product in the ERP.",
       "Challan Exceptions lists SHORT / EXCESS / WRONG / DUPLICATE deliveries found by the AI.",
     ],
   ],

@@ -14,6 +14,7 @@ PERMS = {
     "quotes.enter": {PM, PE},             # type in a quotation the AI could not read
     "rfq.cancel": {PM, PE},
     "po.cancel": {PM},                    # confirmed purchase orders
+    "master.edit": {PM},                  # vendors, products and vendor prices
     "inventory.view": {PM, PE, WH, MG},
     "challan.upload": {PM, WH},
     "approve.uc1": {PM, MG},

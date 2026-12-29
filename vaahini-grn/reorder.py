@@ -65,7 +65,7 @@ def check_stock_levels():
 # ---------------------------------------------------------------- Step 9
 def _cheapest_vendor(odoo, product_id):
     tmpl = odoo.read("product.product", [product_id], ["product_tmpl_id"])[0]["product_tmpl_id"][0]
-    infos = odoo.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl]],
+    infos = odoo.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl], ["partner_id.active", "=", True]],
                              ["partner_id", "price", "delay"])
     return min(infos, key=lambda i: (i["price"], i["delay"])) if infos else None
 

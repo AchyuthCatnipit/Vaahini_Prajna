@@ -112,7 +112,7 @@ def options(user=Depends(get_current_user)):
     o = odoo()
     products = o.search_read("product.product", [["purchase_ok", "=", True], ["default_code", "!=", False]],
                              ["default_code", "name", "product_tmpl_id", "qty_available"], order="default_code")
-    infos = o.search_read("product.supplierinfo", [], ["product_tmpl_id", "partner_id"])
+    infos = o.search_read("product.supplierinfo", [["partner_id.active", "=", True]], ["product_tmpl_id", "partner_id"])
     by_tmpl = {}
     for i in infos:
         by_tmpl.setdefault(i["product_tmpl_id"][0], set()).add(i["partner_id"][1])

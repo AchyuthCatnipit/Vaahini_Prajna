@@ -41,7 +41,7 @@ def product_page(pid: int, days: int = 90, user=Depends(get_current_user)):
     on_hand, incoming = pr["qty_available"], pr["incoming_qty"]
 
     # Vendors and prices
-    infos = o.search_read("product.supplierinfo", [["product_tmpl_id", "=", pr["product_tmpl_id"][0]]],
+    infos = o.search_read("product.supplierinfo", [["product_tmpl_id", "=", pr["product_tmpl_id"][0]], ["partner_id.active", "=", True]],
                           ["partner_id", "price", "delay", "min_qty"])
     vendors = []
     for inf in infos:

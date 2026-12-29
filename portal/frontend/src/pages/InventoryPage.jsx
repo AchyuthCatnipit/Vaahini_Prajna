@@ -21,6 +21,7 @@ import { PickStatus } from "../components/Chips";
 import ReceiptDialog from "../components/ReceiptDialog";
 import { d, dt, inr, inrShort, num } from "../utils/format";
 import PageHeader from "../components/PageHeader";
+import { ArchivedButton, ProductButton } from "../components/MasterData";
 import { UploadChallanButton } from "../components/ChallanUpload";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../auth/permissions";
@@ -370,7 +371,17 @@ export default function InventoryPage() {
         title="Inventory"
         subtitle="Stock, goods receipts, late deliveries and delivery challans - live from the ERP"
         onRefresh={load}
-        actions={can(user, "challan.upload") ? <UploadChallanButton /> : null}
+        actions={
+          <>
+            {tab === "stock" && (
+              <>
+                <ArchivedButton kind="products" onRestored={load} />
+                <ProductButton />
+              </>
+            )}
+            {can(user, "challan.upload") && <UploadChallanButton />}
+          </>
+        }
       />
 
       <Box

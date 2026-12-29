@@ -12,6 +12,13 @@ import DataGrid from "../components/AppGrid";
 import api, { errorText } from "../api";
 import PageHeader from "../components/PageHeader";
 import DetailActions from "../components/DetailActions";
+import {
+  ArchiveButton,
+  PriceButton,
+  VendorButton,
+} from "../components/MasterData";
+import { useAuth } from "../auth/AuthContext";
+import { can } from "../auth/permissions";
 import { SectionCard, StatTile } from "../components/Section";
 import { d, dt, inr, inrShort, num } from "../utils/format";
 
@@ -20,6 +27,7 @@ const grid = { "& .MuiDataGrid-row": { cursor: "pointer" } };
 export default function VendorPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
@@ -66,7 +74,13 @@ export default function VendorPage() {
             : "Loading..."
         }
         onRefresh={load}
-        actions={<DetailActions backTo="/purchase?tab=vendors" />}
+        actions={
+          <>
+            {v && <VendorButton vendorId={v.id} onSaved={load} />}
+            {v && <ArchiveButton kind="vendors" id={v.id} name={v.name} />}
+            <DetailActions backTo="/purchase?tab=vendors" />
+          </>
+        }
       />
       {error && <Alert severity="error">{error}</Alert>}
       {!data && !error && (
@@ -152,6 +166,9 @@ export default function VendorPage() {
           </Stack>
 
           <SectionCard title="Prices vs Other Vendors">
+            <Box sx={{ mb: 1 }}>
+              <PriceButton vendorId={v.id} onSaved={load} />
+            </Box>
             <Box sx={{ height: Math.min(160 + data.prices.length * 44, 420) }}>
               <DataGrid
                 rows={data.prices}
@@ -227,6 +244,24 @@ export default function VendorPage() {
                       );
                     },
                   },
+                  ...(can(user, "master.edit")
+                    ? [
+                        {
+                          field: "edit",
+                          headerName: "",
+                          width: 100,
+                          sortable: false,
+                          disableExport: true,
+                          renderCell: (p) => (
+                            <PriceButton
+                              price={p.row}
+                              title={`${p.row.product} from ${v.name}`}
+                              onSaved={load}
+                            />
+                          ),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </Box>

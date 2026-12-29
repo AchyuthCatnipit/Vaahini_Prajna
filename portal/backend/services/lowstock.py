@@ -31,7 +31,7 @@ def _lines(odoo, product_id, states):
 
 def _vendors(odoo, product_id, qty):
     tmpl = odoo.read("product.product", [product_id], ["product_tmpl_id"])[0]["product_tmpl_id"][0]
-    infos = odoo.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl]],
+    infos = odoo.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl], ["partner_id.active", "=", True]],
                              ["partner_id", "price", "delay", "min_qty"])
     out = []
     for i in infos:

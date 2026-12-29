@@ -25,6 +25,13 @@ import api, { errorText } from "../api";
 import { SANMAR } from "../theme";
 import PageHeader from "../components/PageHeader";
 import DetailActions from "../components/DetailActions";
+import {
+  ArchiveButton,
+  PriceButton,
+  ProductButton,
+} from "../components/MasterData";
+import { useAuth } from "../auth/AuthContext";
+import { can } from "../auth/permissions";
 import { SectionCard, StatTile } from "../components/Section";
 import { d, dt, inr, inrShort, num } from "../utils/format";
 
@@ -35,6 +42,7 @@ const shortDay = (s) =>
 export default function ProductPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [days, setDays] = useState(90);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -63,7 +71,13 @@ export default function ProductPage() {
           p ? `Unit: ${p.uom} · Cost ${inr(p.cost)} per unit` : "Loading..."
         }
         onRefresh={load}
-        actions={<DetailActions backTo="/inventory?tab=stock" />}
+        actions={
+          <>
+            {p && <ProductButton productId={Number(id)} onSaved={load} />}
+            {p && <ArchiveButton kind="products" id={id} name={p.name} />}
+            <DetailActions backTo="/inventory?tab=stock" />
+          </>
+        }
       />
       {error && <Alert severity="error">{error}</Alert>}
       {!data && !error && (
@@ -197,6 +211,9 @@ export default function ProductPage() {
             }}
           >
             <SectionCard title="Vendors Who Supply It">
+              <Box sx={{ mb: 1 }}>
+                <PriceButton productId={Number(id)} onSaved={load} />
+              </Box>
               <Box
                 sx={{ height: Math.min(170 + data.vendors.length * 44, 420) }}
               >
@@ -267,6 +284,24 @@ export default function ProductPage() {
                         </Stack>
                       ),
                     },
+                    ...(can(user, "master.edit")
+                      ? [
+                          {
+                            field: "edit",
+                            headerName: "",
+                            width: 100,
+                            sortable: false,
+                            disableExport: true,
+                            renderCell: (r) => (
+                              <PriceButton
+                                price={r.row}
+                                title={`${p.name} from ${r.row.vendor}`}
+                                onSaved={load}
+                              />
+                            ),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </Box>

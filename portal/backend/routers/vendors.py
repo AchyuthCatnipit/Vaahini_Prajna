@@ -69,7 +69,8 @@ def vendor_page(vid: int, user=Depends(get_current_user)):
     prices = []
     for inf in infos:
         tmpl = inf["product_tmpl_id"][0]
-        others = o.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl], ["partner_id", "!=", vid]],
+        others = o.search_read("product.supplierinfo", [["product_tmpl_id", "=", tmpl], ["partner_id", "!=", vid],
+                                                         ["partner_id.active", "=", True]],
                                ["partner_id", "price"])
         best = min(others, key=lambda x: x["price"]) if others else None
         last = o.search_read("purchase.order.line",
