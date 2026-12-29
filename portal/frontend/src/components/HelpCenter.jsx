@@ -26,6 +26,17 @@ const TOUR_KEY = "vaahini.tour.done";
 // Most specific path first
 const HELP = [
   [
+    "/purchase/analysis",
+    "Quotation Analysis",
+    "All supplier quotations of a request side by side, with the AI recommendation.",
+    [
+      "Open a row to see price, delivery, specification, warranty and payment terms of every vendor.",
+      "The recommended vendor is green. Differences from your request or from the ERP are shown in orange.",
+      "Open the original quotation or the PDF report from the page. Both are also attached to the RFQ in the ERP.",
+      "The AI only recommends. The Procurement Manager approves or rejects.",
+    ],
+  ],
+  [
     "/purchase/new-request",
     "New Purchase Request",
     "Ask for materials. The UC1 bot creates RFQs and emails the vendors.",

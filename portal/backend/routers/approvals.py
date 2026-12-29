@@ -22,7 +22,10 @@ class TaskDone(BaseModel):
 
 @router.get("")
 def list_approvals(refresh: bool = False, user=Depends(get_current_user)):
-    return svc.pending_list(force=refresh)
+    items = svc.pending_list(force=refresh)
+    if not can(user, "analysis.view"):      # e.g. warehouse: no supplier prices
+        items = [{**x, "details": ""} if x["key"] == "uc1" else x for x in items]
+    return items
 
 
 @router.post("/tasks/{task_id}/done")

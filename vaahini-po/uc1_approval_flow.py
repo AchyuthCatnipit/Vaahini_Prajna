@@ -24,6 +24,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver  # noqa: E402
 from langgraph.graph import END, START, StateGraph  # noqa: E402
 from langgraph.types import Command, interrupt  # noqa: E402
 
+import analysis_store  # noqa: E402
 import compare_quotes as cq  # noqa: E402
 import confirm_pos as cp  # noqa: E402
 
@@ -66,6 +67,7 @@ def compare(state):
     crew = cq.run_supplier_comparison_crew(comparison)
     checked = cq.check_recommendations(comparison, crew)
     report = cq.save_comparison(comparison, crew, checked, str(OUT))
+    analysis_store.save_current(state.get("origin"))      # kept for the Quotation Analysis page
     return {"comparison": comparison, "recommendations": crew["recommendations"],
             "tokens": crew["tokens"], "checked": checked, "report_path": report,
             "status": "compared"}
@@ -117,6 +119,11 @@ def record_decision(state):
         "decision": decision, "by": state["decided_by"], "at": state["decided_at"],
         "comment": state["comment"], "selection": state["checked"]["selection"],
         "grand_total": state["checked"]["grand_total"]}, indent=2), encoding="utf-8")
+    try:
+        analysis_store.save_decision({"decision": decision, "by": state["decided_by"], "at": state["decided_at"],
+                                      "comment": state["comment"]})
+    except (OSError, ValueError) as e:      # must never stop the approval itself
+        print(f"  (could not save the decision for the analysis page: {e})")
     return {"status": decision}
 
 

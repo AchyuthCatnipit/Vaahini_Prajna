@@ -4,7 +4,7 @@ from ..security import require_role
 from ..services import local_data, odoo_data
 
 from fastapi import Depends
-from ..permissions import allow
+from ..permissions import allow, can
 
 router = APIRouter(prefix="/api/inventory", tags=["inventory"],
                    dependencies=[Depends(allow("inventory.view"))])
@@ -43,7 +43,8 @@ from ..services.odoo_data import attachment_file
 
 @router.get("/attachments/{att_id}")
 def download_attachment(att_id: int, user=Depends(get_current_user)):
-    found = attachment_file(att_id)
+    # Documents on RFQs / POs hold quotations and competitors' prices: only for roles that may see the analysis
+    found = attachment_file(att_id, ["stock.picking", "purchase.order"] if can(user, "analysis.view") else ["stock.picking"])
     if not found:
         raise HTTPException(status_code=404, detail="Document not found")
     name, mimetype, content = found

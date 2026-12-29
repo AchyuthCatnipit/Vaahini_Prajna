@@ -39,6 +39,7 @@ import AssessmentIcon from "@mui/icons-material/Assessment";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
 import AddShoppingCartIcon from "@mui/icons-material/AddShoppingCart";
 import FactCheckIcon from "@mui/icons-material/FactCheck";
+import BalanceIcon from "@mui/icons-material/Balance";
 import { useAuth } from "../auth/AuthContext";
 import { can } from "../auth/permissions";
 import { SANMAR } from "../theme";
@@ -78,6 +79,12 @@ const SECTIONS = [
         label: "Purchase",
         icon: <ShoppingCartIcon />,
         perm: "purchase.view",
+      },
+      {
+        to: "/purchase/analysis",
+        label: "Quotation Analysis",
+        icon: <BalanceIcon />,
+        perm: "analysis.view",
       },
       {
         to: "/purchase/match",

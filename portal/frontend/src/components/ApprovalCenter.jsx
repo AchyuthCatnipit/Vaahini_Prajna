@@ -27,6 +27,7 @@ import {
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import { useNavigate } from "react-router-dom";
 import api, { errorText } from "../api";
 import { SANMAR } from "../theme";
 import { inr, num } from "../utils/format";
@@ -173,7 +174,7 @@ function Uc2Review({ proposals, rejects, setRejects, accepts, setAccepts }) {
   );
 }
 
-function ApprovalCard({ item, onDone }) {
+function ApprovalCard({ item, onDone, onAnalysis }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -230,6 +231,16 @@ function ApprovalCard({ item, onDone }) {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
         Workflow {item.workflow} · {item.what}
       </Typography>
+      {item.key === "uc1" && (
+        <Button
+          variant="outlined"
+          size="small"
+          sx={{ mb: 1.5 }}
+          onClick={() => onAnalysis(item.workflow)}
+        >
+          Compare quotations side by side
+        </Button>
+      )}
       {result ? (
         <Box component="pre" sx={pre}>
           {result.output || "-"}
@@ -473,6 +484,7 @@ function LowStockCard({ item, onDone }) {
 }
 
 export default function ApprovalCenter() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [low, setLow] = useState([]);
@@ -584,7 +596,15 @@ export default function ApprovalCenter() {
               </Typography>
             )}
             {items.map((x) => (
-              <ApprovalCard key={x.workflow} item={x} onDone={done} />
+              <ApprovalCard
+                key={x.workflow}
+                item={x}
+                onDone={done}
+                onAnalysis={(id) => {
+                  setOpen(false);
+                  navigate(`/purchase/analysis/${id}`);
+                }}
+              />
             ))}
             {low.map((x) => (
               <LowStockCard

@@ -78,10 +78,10 @@ def _table(quotes, chosen, width):
     return Table(data, colWidths=[label] + [col] * len(quotes), style=TableStyle(style), repeatRows=1, hAlign="LEFT")
 
 
-def build_report_pdf(folder, name):
-    """Read <folder>/supplier_comparison.json and write <folder>/reports/<name>.pdf. Returns the path."""
+def build_report_pdf(folder, name, data=None):
+    """Read <folder>/supplier_comparison.json (or use data) and write <folder>/reports/<name>.pdf. Returns the path."""
     folder = Path(folder)
-    data = json.loads((folder / "supplier_comparison.json").read_text(encoding="utf-8"))
+    data = data or json.loads((folder / "supplier_comparison.json").read_text(encoding="utf-8"))
     out = folder / "reports" / f"{name}.pdf"
     out.parent.mkdir(parents=True, exist_ok=True)
     doc = SimpleDocTemplate(str(out), pagesize=landscape(A4), leftMargin=14 * mm, rightMargin=14 * mm,

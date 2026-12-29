@@ -267,10 +267,10 @@ import base64
 ATTACHMENT_MODELS = ["stock.picking", "purchase.order"]
 
 
-def attachment_file(att_id):
+def attachment_file(att_id, models=ATTACHMENT_MODELS):
     rows = odoo().search_read(
         "ir.attachment",
-        [["id", "=", att_id], ["res_model", "in", ATTACHMENT_MODELS]],
+        [["id", "=", att_id], ["res_model", "in", list(models)]],
         ["name", "mimetype", "datas"],
         limit=1,
     )

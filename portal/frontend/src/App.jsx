@@ -31,6 +31,8 @@ import ReportsPage from "./pages/ReportsPage";
 import ApprovalsHistoryPage from "./pages/ApprovalsHistoryPage";
 import VendorRankingPage from "./pages/VendorRankingPage";
 import PoMatchPage from "./pages/PoMatchPage";
+import QuotationAnalysisPage from "./pages/QuotationAnalysisPage";
+import QuotationDetailPage from "./pages/QuotationDetailPage";
 
 function Protected({ children }) {
   const { user, ready } = useAuth();
@@ -191,6 +193,22 @@ export default function App() {
           element={
             <Need perm="approvals.history">
               <ApprovalsHistoryPage />
+            </Need>
+          }
+        />
+        <Route
+          path="purchase/analysis"
+          element={
+            <Need perm="analysis.view">
+              <QuotationAnalysisPage />
+            </Need>
+          }
+        />
+        <Route
+          path="purchase/analysis/:workflow"
+          element={
+            <Need perm="analysis.view">
+              <QuotationDetailPage />
             </Need>
           }
         />
