@@ -1,4 +1,5 @@
 """VAAHINI triggers: runs the existing bots on a schedule - the same steps as demo/run_demo.py."""
+import importlib
 import json
 import os
 import sys
@@ -57,8 +58,23 @@ def _save_state():
 
 
 def _uc1_sent_rfqs():
-    return odoo().search_read("purchase.order", [["origin", "=like", "UC1 %"], ["state", "=", "sent"]],
+    rows = odoo().search_read("purchase.order", [["origin", "=like", "UC1 %"], ["state", "=", "sent"]],
                               ["id", "name", "create_date","origin"])
+    # A vendor that answers after the goods were ordered from another one must not lead to a second order
+    return _po_module("open_rfqs").still_needed(odoo(), rows)
+
+
+def _po_module(name):
+    """A module of the UC1 bots (vaahini-po)."""
+    folder = str(ROOT / "vaahini-po")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    return importlib.import_module(name)
+
+
+def quotes_lock():
+    """Held while the quotations bot runs: it and the portal write the same file."""
+    return _running["uc1_quotes"]
 
 
 def _with_note(ids, text):
@@ -139,14 +155,15 @@ def job_uc1_quotes():
         raise Skip("No RFQs waiting for vendor quotations")
     ids = [r["id"] for r in sent]
 
-    received = _with_note(ids, "Quotation email received")
+    by_hand = _with_note(ids, "Quotation entered by hand")
+    received = _with_note(ids, "Quotation email received") | by_hand
     if len(received) < len(ids):
         run_and_record("UC1 step 6: read replies, match to RFQs", robot("uc1_read", "vaahini-po/uc1_read_quotes.robot"))
-        received = _with_note(ids, "Quotation email received")
-    extracted = _with_note(ids, "Quotation extracted by AI")
+        received = _with_note(ids, "Quotation email received") | by_hand
+    extracted = _with_note(ids, "Quotation extracted by AI") | by_hand
     if received - extracted:
         _step("UC1 step 6: AI extracts quotations", robot("uc1_extract", "vaahini-po/uc1_extract_quotes.robot"))
-        extracted = _with_note(ids, "Quotation extracted by AI")
+        extracted = _with_note(ids, "Quotation extracted by AI") | by_hand
     failed = _with_note(ids, "AI could not read the quotation") - extracted
 
     # Each purchase request batch is compared on its own, so an old unanswered RFQ never blocks a new request
@@ -166,12 +183,14 @@ def job_uc1_quotes():
         overdue = now - oldest > timedelta(hours=QUOTE_WAIT_HOURS)
         label = origin.replace("UC1 ", "")
         if not got:
-            extra = f", {len(bad)} could not be read - check the RFQ notes" if bad else ""
-            waiting.append(f"{label}: {len(b_ids & received)}/{len(b_ids)} replies, 0 read by AI{extra}")
+            extra = f", {len(bad)} could not be read - enter it by hand in Quotation Analysis" if bad else ""
+            waiting.append(f"{label}: {len(b_ids & received)}/{len(b_ids)} replies, 0 read{extra}")
             continue
-        if len(got | bad) < len(b_ids) and not overdue:
+        # A quotation the AI could not read counts as missing: somebody can still enter it by hand
+        if len(got) < len(b_ids) and not overdue:
             left = max(1, QUOTE_WAIT_HOURS - int((now - oldest).total_seconds() // 3600))
-            waiting.append(f"{label}: {len(got)}/{len(b_ids)} quotes in, comparing in {left} h if the rest don't reply")
+            waiting.append(f"{label}: {len(got)}/{len(b_ids)} quotes in, comparing in {left} h if the rest don't reply"
+                           + (f" - {len(bad)} could not be read by AI, enter it by hand in Quotation Analysis" if bad else ""))
             continue
         if compared.get(origin) == sorted(got):
             continue

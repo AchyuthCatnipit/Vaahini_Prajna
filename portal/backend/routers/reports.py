@@ -96,7 +96,8 @@ def build(date_from=None, date_to=None):
         rivals = o.search_read("purchase.order", domain, ["name", "partner_id", "origin", "order_line"])
     check_ids = [p["id"] for p in uc1] + [r["id"] for r in rivals]
     quoted = {m["res_id"] for m in o.search_read(
-        "mail.message", [["model", "=", "purchase.order"], ["res_id", "in", check_ids], ["body", "ilike", QUOTE_NOTE]],
+        "mail.message", [["model", "=", "purchase.order"], ["res_id", "in", check_ids],
+                         "|", ["body", "ilike", QUOTE_NOTE], ["body", "ilike", "Quotation entered by hand"]],
         ["res_id"])} if check_ids else set()
     rivals = {r["id"]: r for r in rivals if r["id"] in quoted}
     rl_ids = [i for r in rivals.values() for i in r["order_line"]]

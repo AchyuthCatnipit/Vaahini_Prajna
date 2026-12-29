@@ -94,6 +94,25 @@ const ROWS = [
   ["Payment terms", (q) => text(q.payment_terms)],
   ["Freight", (q) => text(q.freight)],
   ["Valid for", (q) => (q.validity_days ? `${q.validity_days} days` : text())],
+  [
+    "Read by",
+    (q) =>
+      q.entered_by ? (
+        <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
+          <Chip
+            size="small"
+            color="warning"
+            variant="outlined"
+            label="Entered by hand"
+          />
+          <Typography variant="body2">
+            {q.entered_by} · {q.entry_source}
+          </Typography>
+        </Stack>
+      ) : (
+        "AI"
+      ),
+  ],
   ["Commercial deviations", (q) => <Lines items={q.deviations} />],
   [
     "Differs from ERP",

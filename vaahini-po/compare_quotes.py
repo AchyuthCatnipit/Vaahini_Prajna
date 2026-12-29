@@ -16,6 +16,7 @@ from shared.odoo_client import ROOT, OdooClient
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import requirements_store as reqs  # noqa: E402
+from open_rfqs import ordered_products  # noqa: E402
 from review_offers import SPEC_LABELS, review_offers  # noqa: E402
 
 load_dotenv(ROOT / ".env")
@@ -220,6 +221,7 @@ def build_comparison(quotes_json, requests_xlsx, origin=None):
     domain = [["origin", "=", origin]] if origin else [["origin", "=like", "UC1 %"]]
     rfqs = odoo.search_read("purchase.order", domain + [["state", "=", "sent"]],
                             ["id", "name", "partner_id"], order="id desc")
+    already = ordered_products(odoo, [origin]).get(origin, set()) if origin else set()
     products = {}
     for po in rfqs:
         vendor = po["partner_id"][1]
@@ -227,6 +229,8 @@ def build_comparison(quotes_json, requests_xlsx, origin=None):
                                  ["id", "product_id", "product_qty", "price_unit",
                                   "price_subtotal", "price_total", "date_planned"])
         for l in lines:
+            if l["product_id"][0] in already:
+                continue  # ordered after an earlier comparison of the same request
             name = l["product_id"][1]
             code = name.split("]")[0].strip("[")
             asked = requirements.get(str(l["id"])) or {}
@@ -254,7 +258,8 @@ def build_comparison(quotes_json, requests_xlsx, origin=None):
                 "available": extracted.get("available", True),
                 "meets_deadline": (expected <= req) if req else True,
                 "specification": extracted.get("specification"), "warranty": extracted.get("warranty"),
-                **{k: by_rfq.get(po["name"], {}).get(k) for k in ("payment_terms", "freight", "validity_days")},
+                **{k: by_rfq.get(po["name"], {}).get(k) for k in ("payment_terms", "freight", "validity_days",
+                                                                         "entered_by", "entry_source")},
                 "checks": [c for c in checks_by_rfq.get(po["name"], []) if c["line_id"] in (None, l["id"])],
             })
 
@@ -393,6 +398,9 @@ def check_recommendations(comparison, crew_result):
         if late:
             warnings.append(f"{quote['vendor']} ({quote['rfq']}, recommended): {code}: arrives {_d(quote['expected_date'])}, "
                             f"{late} day(s) after the required date")
+        if quote.get("entered_by"):
+            warnings.append(f"{quote['vendor']} ({quote['rfq']}, recommended): {code}: quotation was entered by hand by "
+                            f"{quote['entered_by']} ({quote.get('entry_source') or 'no source given'})")
         # Differences from the RFQ / supplier master: all of them for the chosen vendor, real problems for the others
         for q in p["quotes"]:
             chosen = q["vendor"] == quote["vendor"]
@@ -427,6 +435,8 @@ def offer_lines(q):
         out[0] += f" ({SPEC_LABELS[q['spec_status']]}" + (f": {q['spec_note']}" if q.get("spec_note") else "") + ")"
     out.append(f"Warranty: {q.get('warranty') or 'not stated'} · Payment: {q.get('payment_terms') or 'not stated'} · "
                f"Freight: {q.get('freight') or 'not stated'}")
+    if q.get("entered_by"):
+        out.append(f"Entered by hand by {q['entered_by']} ({q.get('entry_source') or 'no source given'})")
     out += [f"Deviation - {d}" for d in q.get("deviations") or []]
     out += [f"Differs from ERP - {c['text']}" for c in q.get("checks") or [] if c["level"] == "problem"]
     return out

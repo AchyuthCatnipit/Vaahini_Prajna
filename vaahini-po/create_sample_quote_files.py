@@ -2,6 +2,7 @@
 
   python vaahini-po\\create_sample_quote_files.py
   python vaahini-po\\create_sample_quote_files.py --errors    (last vendor: cheapest, but wrong GSTIN, quantity and GST rate)
+  python vaahini-po\\create_sample_quote_files.py --unreadable  (last vendor: a PDF without prices, to test entering it by hand)
 
 Only RFQs that are sent and have no reply yet get one. Prices are made up from the RFQ price.
 """
@@ -72,6 +73,20 @@ def make_pdf(q):
     return buf.getvalue()
 
 
+def make_no_prices(q):
+    """A letter without any price: the AI cannot read a quotation from it."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(50, 800, q["vendor"])
+    c.setFont("Helvetica", 11)
+    for i, text in enumerate((f"Your RFQ {q['rfq']}", "Thank you for your enquiry. We can supply the material.",
+                              "Our sales person will tell you the rates on the phone.")):
+        c.drawString(50, 760 - 20 * i, text)
+    c.save()
+    return buf.getvalue()
+
+
 def make_scan(q):
     """The same PDF as a picture: no text inside, like a scanned paper."""
     out = fitz.open()
@@ -108,7 +123,7 @@ def terms(q):
 
 
 def main():
-    errors = "--errors" in sys.argv
+    errors, unreadable = "--errors" in sys.argv, "--unreadable" in sys.argv
     odoo = OdooClient()
     rfqs = odoo.search_read("purchase.order", [["origin", "=like", "UC1 %"], ["state", "=", "sent"]],
                             ["id", "name", "partner_id"], order="id")
@@ -143,7 +158,10 @@ def main():
             msg["Subject"] = f"Re: VAAHINI Pvt Ltd Order (Ref {r['name']})"
             msg.set_content("Dear Sir/Madam,\n\nPlease find our quotation attached.\n\n"
                             f"Regards,\n{partner['name']}")
-            if KINDS[k] == "Excel":
+            no_prices = unreadable and i == len(rfqs) - 1
+            if no_prices:
+                data, sub, name = make_no_prices(q), "pdf", f"Quotation_{r['name']}.pdf"
+            elif KINDS[k] == "Excel":
                 data, sub, name = (make_excel(q), "vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                    f"Quotation_{r['name']}.xlsx")
             else:
@@ -151,7 +169,10 @@ def main():
                 name = f"Quotation_{r['name']}.pdf"
             msg.add_attachment(data, maintype="application", subtype=sub, filename=name)
             smtp.send_message(msg)
-            print(f"{r['name']} | {partner['name']} | {KINDS[k]} | {q['days']} days")
+            if no_prices:
+                print(f"{r['name']} | {partner['name']} | PDF WITHOUT PRICES - enter this one by hand:")
+            else:
+                print(f"{r['name']} | {partner['name']} | {KINDS[k]} | {q['days']} days")
             for n, qty, price, spec in q["lines"]:
                 real = f"Rs {price:.2f} incl. GST = Rs {price / (1 + gst / 100):.2f} without GST" if q["incl"] else f"Rs {price:.2f}"
                 print(f"    {n}: qty {qty:g}, {real}" + (f" | {spec}" if spec else ""))

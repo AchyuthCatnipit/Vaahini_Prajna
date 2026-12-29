@@ -181,7 +181,8 @@ def quote_needs_extraction(quote_file):
         return f"skip - RFQ already {po[0]['state']}"
     done = odoo.search_read("mail.message",
                             [["model", "=", "purchase.order"], ["res_id", "=", po[0]["id"]],
-                             "|", ["body", "ilike", "Quotation extracted by AI"],
+                             "|", "|", ["body", "ilike", "Quotation extracted by AI"],
+                             ["body", "ilike", "Quotation entered by hand"],
                              ["body", "ilike", "AI could not read the quotation"]],
                             ["id"], limit=1)
     if done:
@@ -237,7 +238,11 @@ def extract_quote(quote_file):
                            attachments=_attachment_text(files))
 
     data, tokens = _ask(rfq, prompt, files["images"])
+    return build_quote(rfq, po, lines, data, files["files"], tokens)
 
+
+def build_quote(rfq, po, lines, data, files=(), tokens=0):
+    """One clean quotation from the AI's answer, or from the figures a person typed in the portal."""
     by_id = {l["id"]: l for l in lines}
     gst_included = data.get("gst_included")
     gst_included = gst_included if isinstance(gst_included, bool) else None
@@ -281,7 +286,7 @@ def extract_quote(quote_file):
         "payment_terms": _clean(data.get("payment_terms")),
         "freight": _clean(data.get("freight")),
         "validity_days": data.get("validity_days"),
-        "files": files["files"],
+        "files": list(files),
         "tokens": tokens,
     }
 
@@ -328,8 +333,8 @@ def update_rfq_from_quote(quote):
     priced = [l for l in quote["lines"] if l["effective_unit_price"] is not None]
     if not priced:
         body = ("<p><b>AI could not read the quotation</b></p>"
-                "<p>No prices were found in the vendor's reply - please check the email and enter the prices "
-                "manually, or ask the vendor to resend the quotation.</p>" + _files_note(quote))
+                "<p>No prices were found in the vendor's reply - please open Quotation Analysis in "
+                "the portal and enter it by hand, or ask the vendor to resend it.</p>" + _files_note(quote))
         odoo.call("purchase.order", "message_post", [quote["po_id"]],
                   body=body, message_type="comment", subtype_xmlid="mail.mt_note")
         return 0
@@ -360,7 +365,11 @@ def update_rfq_from_quote(quote):
         rows.append(row)
     if quote.get("missing_lines"):
         rows.append("Not quoted: " + ", ".join(quote["missing_lines"]))
-    body = "<p><b>Quotation extracted by AI</b></p><p>" + "<br/>".join(rows) + "</p>" + _terms_note(quote) \
+    title = "<p><b>Quotation extracted by AI</b></p>"
+    if quote.get("entered_by"):
+        title = (f"<p><b>Quotation entered by hand</b> by {html.escape(quote['entered_by'])} in the VAAHINI portal. "
+                 f"Source: {html.escape(quote.get('entry_source') or '-')}</p>")
+    body = title + "<p>" + "<br/>".join(rows) + "</p>" + _terms_note(quote) \
         + _checks_note(quote) + _files_note(quote)
     odoo.call("purchase.order", "message_post", [quote["po_id"]],
               body=body, message_type="comment", subtype_xmlid="mail.mt_note")

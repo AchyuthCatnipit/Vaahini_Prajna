@@ -32,6 +32,7 @@ const EVENTS = [
   [/below minimum|replenishment|Low-stock order/i, "Low Stock", "error"],
   [/RFQ emailed/i, "RFQ Sent", "primary"],
   [/Quotation email received/i, "Quote Received", "info"],
+  [/Quotation entered by hand/i, "Quote By Hand", "info"],
   [/extracted by AI/i, "AI Extraction", "secondary"],
   [/comparison ready/i, "Comparison", "secondary"],
   [/selection APPROVED/i, "Approved", "success"],

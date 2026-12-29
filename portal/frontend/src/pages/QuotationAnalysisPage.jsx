@@ -6,6 +6,7 @@ import api, { errorText } from "../api";
 import PageHeader from "../components/PageHeader";
 import DetailActions from "../components/DetailActions";
 import { SectionCard, StatTile } from "../components/Section";
+import UnreadQuotations from "../components/UnreadQuotations";
 import { dt, inr, num } from "../utils/format";
 
 const TONES = { waiting: "warning", approved: "success", rejected: "error" };
@@ -27,10 +28,12 @@ export default function QuotationAnalysisPage() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    setRefresh((n) => n + 1);
     try {
       setRows((await api.get("/analysis")).data);
     } catch (e) {
@@ -70,6 +73,7 @@ export default function QuotationAnalysisPage() {
         <StatTile label="Approved" value={num(count("approved"))} tone="good" />
         <StatTile label="Rejected" value={num(count("rejected"))} />
       </Box>
+      <UnreadQuotations refresh={refresh} />
       <SectionCard title="All Comparisons">
         <Box sx={{ height: "calc(100vh - 380px)", minHeight: 420 }}>
           <DataGrid

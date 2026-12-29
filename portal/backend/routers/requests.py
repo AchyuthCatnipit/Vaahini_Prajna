@@ -241,7 +241,8 @@ def history(mine: bool = False, user=Depends(get_current_user)):
         ids = [p["id"] for p in pos]
         quoted = {m["res_id"] for m in o.search_read(
             "mail.message", [["model", "=", "purchase.order"], ["res_id", "in", ids],
-                             ["body", "ilike", "Quotation extracted by AI"]], ["res_id"])} if ids else set()
+                             "|", ["body", "ilike", "Quotation extracted by AI"],
+                             ["body", "ilike", "Quotation entered by hand"]], ["res_id"])} if ids else set()
         h["rfqs"] = [{"id": p["id"], "name": p["name"], "vendor": p["partner_id"][1], "state": p["state"],
                       "receipt": p.get("receipt_status") or "", "quoted": p["id"] in quoted} for p in pos]
         h["progress"] = _progress(h["rfqs"])

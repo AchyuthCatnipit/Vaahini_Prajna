@@ -32,6 +32,7 @@ RULES = [
     (r"Delivery reminder sent", "reminder", "warning", "Reminder sent to vendor"),
     (r"RFQ emailed", "rfq_sent", "info", "RFQ emailed to vendor"),
     (r"Quotation email received", "quote", "info", "Quotation received from vendor"),
+    (r"Quotation entered by hand", "quote_by_hand", "info", "Quotation entered by hand"),
     (r"Quotation extracted by AI", "ai_quote", "info", "AI read the quotation"),
     (r"comparison ready", "approval", "warning", "Approval needed - supplier comparison ready"),
     (r"selection APPROVED", "approved", "success", "Supplier selection approved"),

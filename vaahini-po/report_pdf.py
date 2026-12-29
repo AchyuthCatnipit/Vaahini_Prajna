@@ -60,6 +60,8 @@ ROWS = [
     ("Freight", lambda q: _p(q.get("freight") or "Not stated")),
     ("Valid for", lambda q: _p(f"{q['validity_days']:g} days" if isinstance(q.get("validity_days"), (int, float))
                                else "Not stated")),
+    ("Read by", lambda q: _p(f"Entered by hand: {q['entered_by']} ({q.get('entry_source') or '-'})" if q.get("entered_by")
+                             else "AI")),
     ("Commercial deviations", lambda q: _list(q.get("deviations") or [])),
     ("Differs from ERP", lambda q: _list([c["text"] for c in q.get("checks") or [] if c["level"] == "problem"])),
 ]

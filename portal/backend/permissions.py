@@ -11,6 +11,7 @@ PERMS = {
     "purchase.view": {PM, PE, WH, MG},
     "requests.create": {PM, PE},
     "analysis.view": {PM, PE, MG},        # quotation comparison: competitors' prices, so not for the warehouse
+    "quotes.enter": {PM, PE},             # type in a quotation the AI could not read
     "inventory.view": {PM, PE, WH, MG},
     "challan.upload": {PM, WH},
     "approve.uc1": {PM, MG},
