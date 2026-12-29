@@ -105,7 +105,21 @@ def job_uc1_requests():
     return "New purchase requests processed - RFQs emailed to vendors"
 
 
+def _attach_documents():
+    """Prajna step 7. A failure never blocks the approval: it is tried again on the next run."""
+    STATE["uc1_attach_pending"] = True
+    _save_state()
+    code = run_and_record("UC1 step 7: attach report and quotations to the RFQs",
+                          robot("uc1_attach", "vaahini-po/uc1_attach_documents.robot"))
+    if code == 0:
+        STATE.pop("uc1_attach_pending", None)
+        _save_state()
+    return code == 0
+
+
 def job_uc1_quotes():
+    if STATE.get("uc1_attach_pending"):
+        _attach_documents()
     if approvals.is_pending("uc1"):
         raise Skip("Supplier approval already waiting in the portal")
     sent = _uc1_sent_rfqs()
@@ -155,7 +169,9 @@ def job_uc1_quotes():
         STATE["uc1_compared"] = compared
         _save_state()
         approvals.invalidate()
-        return f"{label}: {len(got)}/{len(b_ids)} quotations compared by AI - approval sent to the portal"
+        attached = _attach_documents()
+        return (f"{label}: {len(got)}/{len(b_ids)} quotations compared by AI - approval sent to the portal"
+                + ("" if attached else " (documents not attached yet, will be tried again)"))
     if waiting:
         raise Skip("Waiting for vendor quotations - " + "; ".join(waiting))
     raise Skip("These quotations were already compared - waiting for new ones")
