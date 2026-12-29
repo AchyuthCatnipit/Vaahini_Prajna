@@ -8,6 +8,7 @@ Commands:
   python vaahini-po\\uc1_approval_flow.py confirm   (apply step 8 to an already-approved workflow)
 """
 import argparse
+import html
 import json
 import sqlite3
 import sys
@@ -75,7 +76,7 @@ def post_to_odoo(state):
     rows = "<br/>".join(
         f"{s['product']} x {s['qty']:g} &rarr; <b>{s['vendor']}</b> ({s['rfq']}) "
         f"Rs {s['total_incl_gst']:,.2f}" for s in checked["selection"])
-    warnings = "<br/>".join(checked["warnings"]) or "None"
+    warnings = "<br/>".join(html.escape(w) for w in checked["warnings"]) or "None"
     body = (f"<p><b>Supplier comparison ready - awaiting Procurement Manager approval</b></p>"
             f"<p>{rows}</p><p>Grand total incl. GST: <b>Rs {checked['grand_total']:,.2f}</b></p>"
             f"<p>Automated checks: {warnings}</p>")

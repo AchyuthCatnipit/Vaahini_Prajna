@@ -95,7 +95,7 @@ def job_uc1_requests():
     # Mark the file processed straight away, so a later failure can never create the RFQs twice
     STATE["requests_mtime"] = mtime
     STATE["uc1_send_pending"] = True
-    STATE.pop("uc1_compared", None)
+    # "uc1_compared" is kept: each request batch is remembered on its own, so a rejected batch does not come back
     _save_state()
     _archive_requests()
 

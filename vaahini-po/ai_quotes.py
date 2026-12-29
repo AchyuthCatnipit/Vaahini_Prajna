@@ -7,7 +7,7 @@ import os
 import re
 import sys
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -117,11 +117,57 @@ def _gstin(value):
     return text if GSTIN_RE.fullmatch(text) else None
 
 
+class UnclearAnswer(ValueError):
+    """The AI answered, but not with one usable quotation."""
+
+
 def _parse_json(text):
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end == -1:
-        raise ValueError(f"AI did not return JSON: {text[:200]}")
-    return json.loads(text[start:end + 1])
+    """The quotation object in an AI answer. Text around it is ignored.
+    Two different objects = unclear: we never guess which prices are right."""
+    decoder, found, pos = json.JSONDecoder(), [], text.find("{")
+    while pos != -1:
+        try:
+            obj, end = decoder.raw_decode(text, pos)
+        except ValueError:
+            end = pos + 1
+        else:
+            if isinstance(obj, dict) and isinstance(obj.get("lines"), list) and obj not in found:
+                found.append(obj)
+        pos = text.find("{", end)
+    if not found:
+        raise UnclearAnswer("the AI answer contained no quotation data")
+    if len(found) > 1:
+        raise UnclearAnswer("the AI gave more than one version of the quotation")
+    return found[0]
+
+
+RETRY = """
+
+IMPORTANT: your last answer could not be used ({why}). Read the quotation again and return exactly ONE JSON object.
+Copy what the supplier wrote, even if quantities, GST or totals look wrong - other checks handle that.
+Do not explain or correct anything, and write nothing before or after the JSON."""
+
+
+def _ask(rfq, prompt, images):
+    """Ask the AI; if the answer is unclear, ask once more. Returns (data, tokens)."""
+    tokens, why = 0, ""
+    for attempt in (1, 2):
+        start = time.time()
+        text = prompt + (RETRY.format(why=why) if why else "")
+        resp = _model().invoke(_message(text, images))
+        usage = resp.usage_metadata or {}
+        tokens += usage.get("total_tokens") or 0
+        ai_log.info("quote_extract | %s | %s | in=%s out=%s total=%s | %d ms", rfq,
+                    os.environ["BEDROCK_MODEL_ID"], usage.get("input_tokens"),
+                    usage.get("output_tokens"), usage.get("total_tokens"), (time.time() - start) * 1000)
+        answer = _text(resp.content)
+        try:
+            return _parse_json(answer), tokens
+        except UnclearAnswer as e:
+            why = str(e)
+            with (ROOT / "logs" / "ai_unclear_answers.log").open("a", encoding="utf-8") as fh:
+                fh.write(f"===== {datetime.now():%Y-%m-%d %H:%M:%S} {rfq} attempt {attempt}: {why}\n{answer}\n\n")
+    return {"lines": []}, tokens     # no prices -> the RFQ gets the 'AI could not read the quotation' note
 
 def quote_needs_extraction(quote_file):
     """'extract' if this reply should be read by the AI now, otherwise the reason to skip it.
@@ -190,22 +236,15 @@ def extract_quote(quote_file):
     prompt = PROMPT.format(rfq=rfq, lines=lines_txt, email=path.read_text(encoding="utf-8"),
                            attachments=_attachment_text(files))
 
-    start = time.time()
-    resp = _model().invoke(_message(prompt, files["images"]))
-    usage = resp.usage_metadata or {}
-    ai_log.info("quote_extract | %s | %s | in=%s out=%s total=%s | %d ms", rfq,
-                os.environ["BEDROCK_MODEL_ID"], usage.get("input_tokens"),
-                usage.get("output_tokens"), usage.get("total_tokens"),
-                (time.time() - start) * 1000)
-    data = _parse_json(_text(resp.content))
+    data, tokens = _ask(rfq, prompt, files["images"])
 
     by_id = {l["id"]: l for l in lines}
     gst_included = data.get("gst_included")
     gst_included = gst_included if isinstance(gst_included, bool) else None
     out = []
     for item in data.get("lines", []):
-        lid = int(item.get("line_id", 0))
-        if lid not in by_id:
+        lid = int(_num(item.get("line_id")) or 0)
+        if lid not in by_id or lid in {l["line_id"] for l in out}:
             continue
         price = _num(item.get("unit_price"))
         disc = _num(item.get("discount_percent")) or 0.0
@@ -243,7 +282,7 @@ def extract_quote(quote_file):
         "freight": _clean(data.get("freight")),
         "validity_days": data.get("validity_days"),
         "files": files["files"],
-        "tokens": usage.get("total_tokens", 0),
+        "tokens": tokens,
     }
 
 
@@ -269,6 +308,17 @@ def _terms_note(quote):
     rows = [("GST", gst), ("Supplier GSTIN", quote.get("supplier_gstin")), ("Warranty", "; ".join(warranty)),
             ("Payment terms", quote.get("payment_terms")), ("Freight", quote.get("freight")), ("Valid for", validity)]
     return "<p>" + "<br/>".join(f"{k}: {html.escape(str(v or 'not mentioned'))}" for k, v in rows) + "</p>"
+
+
+def _checks_note(quote):
+    """Result of validate_quotes.py for the RFQ history."""
+    checks = quote.get("checks")
+    if checks is None:
+        return ""
+    if not checks:
+        return "<p>Checked against RFQ and supplier master: all OK</p>"
+    rows = [("PROBLEM - " if c["level"] == "problem" else "Please check - ") + html.escape(c["text"]) for c in checks]
+    return "<p>Checked against RFQ and supplier master:<br/>" + "<br/>".join(rows) + "</p>"
 
 
 def update_rfq_from_quote(quote):
@@ -311,7 +361,7 @@ def update_rfq_from_quote(quote):
     if quote.get("missing_lines"):
         rows.append("Not quoted: " + ", ".join(quote["missing_lines"]))
     body = "<p><b>Quotation extracted by AI</b></p><p>" + "<br/>".join(rows) + "</p>" + _terms_note(quote) \
-        + _files_note(quote)
+        + _checks_note(quote) + _files_note(quote)
     odoo.call("purchase.order", "message_post", [quote["po_id"]],
               body=body, message_type="comment", subtype_xmlid="mail.mt_note")
     return updated

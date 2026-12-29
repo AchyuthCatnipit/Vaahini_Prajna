@@ -1,6 +1,7 @@
 """Demo vendors for Prajna: reply to every open RFQ with a scanned PDF, a PDF with GST-inclusive prices, or an Excel.
 
   python vaahini-po\\create_sample_quote_files.py
+  python vaahini-po\\create_sample_quote_files.py --errors    (2nd vendor: wrong GSTIN, quantity and GST rate)
 
 Only RFQs that are sent and have no reply yet get one. Prices are made up from the RFQ price.
 """
@@ -27,7 +28,10 @@ FACTOR = [0.96, 1.00, 1.04]
 DAYS = [5, 3, 7]
 WARRANTY = ["12 months", "6 months", "No warranty"]
 SPEC = ["75 GSM, bright white, Brand: PaperOne", "70 GSM, Brand: EcoCopy", "75 GSM, Brand: JK Copier"]   # P001 only
-GSTIN = ["29AABCS1429B1Z5", "29AACCK2087P1ZQ", "33AAGCC4512R1Z8"]                                       # made up
+GSTIN = {"Sri Lakshmi Traders": "29AABCS1429B1Z5", "Karnataka Industrial Supplies": "29AACCK2087P1ZQ",   # made up,
+         "Mysore Packaging Co": "29AAECM3391D1Z2", "Chennai Steel & Fasteners": "33AAGCC4512R1Z8",       # same as
+         "Pune Electricals Pvt Ltd": "27AAFCP6620H1Z4"}                             # base-data/set_vendor_gstin.py
+WRONG_GSTIN = "29AAZCX9999Q1Z9"
 PAYMENT = ["30 days credit", "50% advance, 50% on delivery", "100% advance"]
 
 
@@ -99,11 +103,12 @@ def make_excel(q):
 
 
 def terms(q):
-    return [("GST", "Prices are inclusive of 18% GST" if q["incl"] else "18% extra"), ("Delivery", f"{q['days']} days from PO date"), ("Warranty", q["warranty"]),
+    return [("GST", f"Prices are inclusive of {q['gst']}% GST" if q["incl"] else f"{q['gst']}% extra"), ("Delivery", f"{q['days']} days from PO date"), ("Warranty", q["warranty"]),
             ("Payment terms", q["payment"]), ("Freight", "Free delivery to Bengaluru"), ("Quotation valid for", "15 days")]
 
 
 def main():
+    errors = "--errors" in sys.argv
     odoo = OdooClient()
     rfqs = odoo.search_read("purchase.order", [["origin", "=like", "UC1 %"], ["state", "=", "sent"]],
                             ["id", "name", "partner_id"], order="id")
@@ -123,10 +128,13 @@ def main():
                 continue
             lines = odoo.search_read("purchase.order.line", [["order_id", "=", r["id"]]],
                                      ["product_id", "product_qty", "price_unit"])
-            q = {"rfq": r["name"], "vendor": partner["name"], "gstin": GSTIN[k], "incl": GST_INCL[k],
+            bad = errors and k == 1
+            gst = 12 if bad else 18
+            q = {"rfq": r["name"], "vendor": partner["name"], "gst": gst, "incl": GST_INCL[k],
+                 "gstin": WRONG_GSTIN if bad else GSTIN.get(partner["name"], "-"),
                  "days": DAYS[k], "warranty": WARRANTY[k], "payment": PAYMENT[k],
-                 "lines": [(l["product_id"][1], l["product_qty"],
-                            round((l["price_unit"] or 100) * FACTOR[k] * (1.18 if GST_INCL[k] else 1), 2),
+                 "lines": [(l["product_id"][1], l["product_qty"] * (0.8 if bad else 1),
+                            round((l["price_unit"] or 100) * FACTOR[k] * (1 + gst / 100 if GST_INCL[k] else 1), 2),
                             SPEC[k] if l["product_id"][1].startswith("[P001]") else "")
                            for l in lines]}
             msg = EmailMessage()
@@ -145,9 +153,9 @@ def main():
             smtp.send_message(msg)
             print(f"{r['name']} | {partner['name']} | {KINDS[k]} | {q['days']} days")
             for n, qty, price, spec in q["lines"]:
-                real = f"Rs {price:.2f} incl. GST = Rs {price / 1.18:.2f} without GST" if q["incl"] else f"Rs {price:.2f}"
-                print(f"    {n}: {real}" + (f" | {spec}" if spec else ""))
-            print(f"    warranty: {q['warranty']} | payment: {q['payment']} | GSTIN {q['gstin']}")
+                real = f"Rs {price:.2f} incl. GST = Rs {price / (1 + gst / 100):.2f} without GST" if q["incl"] else f"Rs {price:.2f}"
+                print(f"    {n}: qty {qty:g}, {real}" + (f" | {spec}" if spec else ""))
+            print(f"    warranty: {q['warranty']} | payment: {q['payment']} | GSTIN {q['gstin']} | GST {gst}%")
 
 
 if __name__ == "__main__":

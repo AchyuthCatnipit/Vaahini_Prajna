@@ -56,10 +56,10 @@ def _json_block(text):
     fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
     if fenced:
         text = fenced.group(1)
-    start, end = text.find("{"), text.rfind("}")
-    if start == -1 or end == -1:
+    start = text.find("{")
+    if start == -1:
         raise ValueError("AI answer contained no JSON")
-    return json.loads(text[start:end + 1])
+    return json.JSONDecoder().raw_decode(text, start)[0]   # text after the object is ignored
 
 
 # ---------------------------------------------------------------- fact checking
@@ -142,6 +142,7 @@ def build_comparison(quotes_json, requests_xlsx, origin=None):
     odoo = _client()
     quotes = json.loads(Path(quotes_json).read_text(encoding="utf-8"))
     extracted_lines = {l["line_id"]: l for q in quotes for l in q["lines"]}
+    checks_by_rfq = {q["rfq"]: q.get("checks") or [] for q in quotes}
     required = _required_by(requests_xlsx)
 
     # Newest RFQs first, so an older duplicate RFQ for the same vendor is skipped
@@ -177,6 +178,7 @@ def build_comparison(quotes_json, requests_xlsx, origin=None):
                 "expected_date": expected.isoformat(),
                 "available": extracted.get("available", True),
                 "meets_deadline": (expected <= req) if req else True,
+                "checks": [c for c in checks_by_rfq.get(po["name"], []) if c["line_id"] in (None, l["id"])],
             })
 
     result = []
@@ -263,7 +265,10 @@ def run_supplier_comparison_crew(comparison):
     ai_log.info("supplier_compare | crewai | %s | total=%s | %d ms",
                 os.environ["BEDROCK_MODEL_SMART"], total_tokens, (time.time() - start) * 1000)
 
-    recs = _json_block(analyse.output.raw).get("recommendations", [])
+    try:
+        recs = _json_block(analyse.output.raw).get("recommendations") or []
+    except Exception:
+        recs = []        # check_recommendations then uses the rule-based choice and says so
     try:
         notes = _json_block(result.raw)
     except Exception:
@@ -304,6 +309,14 @@ def check_recommendations(comparison, crew_result):
                 warnings.append(f"{code}: AI chose {quote['vendor']} which is OUT OF STOCK")
             if quote["vendor"] != p["rule_based_choice"]:
                 warnings.append(f"{code}: AI chose {quote['vendor']}, rules suggest {p['rule_based_choice']}")
+        # Differences from the RFQ / supplier master: all of them for the chosen vendor, real problems for the others
+        for q in p["quotes"]:
+            chosen = q["vendor"] == quote["vendor"]
+            for c in q.get("checks") or []:
+                if chosen or c["level"] == "problem":
+                    text = f"{q['vendor']} ({q['rfq']}{', recommended' if chosen else ''}): {c['text']}"
+                    if text not in warnings:
+                        warnings.append(text)
         if p["no_reply"]:
             warnings.append(f"{code}: no quotation from {', '.join(p['no_reply'])}")
         checked.append({"product_code": code, "product": p["product"], "qty": p["qty"],
