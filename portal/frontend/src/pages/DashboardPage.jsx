@@ -423,7 +423,7 @@ export default function DashboardPage() {
           ]}
         />
         <TableCard
-          title="Tasks Waiting for a Person"
+          title="Tasks Waiting for a Human Action"
           rows={tasks}
           empty="Nothing waiting - all clear"
           onRowClick={() => nav("/activity")}
