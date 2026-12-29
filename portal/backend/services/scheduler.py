@@ -117,7 +117,19 @@ def _attach_documents():
     return code == 0
 
 
+def _po_update_failed():
+    """True when an approved PO could not be written to the ERP yet."""
+    try:
+        return bool(json.loads((ROOT / "vaahini-po" / "output" / "po_update_request.json").read_text(encoding="utf-8")).get("failed"))
+    except (OSError, ValueError):
+        return False
+
+
 def job_uc1_quotes():
+    if _po_update_failed():
+        # Approved earlier, but Odoo was not reachable: finish that order before anything new is compared
+        _step("UC1 step 9: update approved PO in ERP (again)", ["python", "vaahini-po/uc1_approval_flow.py", "confirm"])
+        approvals.invalidate()
     if STATE.get("uc1_attach_pending"):
         _attach_documents()
     if approvals.is_pending("uc1"):

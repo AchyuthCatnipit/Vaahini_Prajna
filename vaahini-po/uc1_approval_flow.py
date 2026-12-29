@@ -1,11 +1,11 @@
-"""Use Case 1 - Steps 7 & 8: LangGraph workflow - compare, wait for approval, confirm POs.
+"""Use Case 1 - LangGraph workflow - compare, wait for approval, then a robot updates the POs.
 
 Commands:
   python vaahini-po\\uc1_approval_flow.py start
   python vaahini-po\\uc1_approval_flow.py status
   python vaahini-po\\uc1_approval_flow.py approve --by "Name" --comment "text"
   python vaahini-po\\uc1_approval_flow.py reject  --by "Name" --comment "reason"
-  python vaahini-po\\uc1_approval_flow.py confirm   (apply step 8 to an already-approved workflow)
+  python vaahini-po\\uc1_approval_flow.py confirm   (run the PO robot again for an already-approved workflow)
 """
 import argparse
 import html
@@ -26,13 +26,14 @@ from langgraph.types import Command, interrupt  # noqa: E402
 
 import analysis_store  # noqa: E402
 import compare_quotes as cq  # noqa: E402
-import confirm_pos as cp  # noqa: E402
+from shared.bot_runner import run_and_record  # noqa: E402
 
 OUT = HERE / "output"
 QUOTES = OUT / "quotes_extracted.json"
 REQUESTS = HERE / "input" / "purchase_requests.xlsx"
 DB = OUT / "uc1_workflow.db"
 THREAD_FILE = OUT / "uc1_current_thread.txt"
+PO_JOB = OUT / "po_update_request.json"      # what the PO robot has to apply
 
 
 class FlowState(TypedDict, total=False):
@@ -128,9 +129,19 @@ def record_decision(state):
 
 
 def confirm_pos(state):
-    """Step 8: confirm winning RFQs as POs, cancel the rest."""
-    results = cp.apply_supplier_decision(state["checked"]["selection"], _all_rfqs(state))
-    (OUT / "po_confirmation.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    """Prajna step 9: a Robot Framework robot confirms the approved RFQs as POs and cancels the rest."""
+    job = {"workflow": THREAD_FILE.read_text(encoding="utf-8").strip(), "by": state["decided_by"],
+           "selection": state["checked"]["selection"], "all_rfqs": sorted(_all_rfqs(state)), "failed": False}
+    PO_JOB.write_text(json.dumps(job, indent=2), encoding="utf-8")
+    code = run_and_record("UC1 step 9: update approved PO in ERP",
+                          ["python", "-m", "robot", "--pythonpath", ".", "--outputdir", "logs/robot/uc1_update_po",
+                           "vaahini-po/uc1_update_po.robot"])
+    if code != 0:
+        # The approval stays recorded; the quotations trigger runs "confirm" again until the ERP is updated
+        PO_JOB.write_text(json.dumps({**job, "failed": True}, indent=2), encoding="utf-8")
+        raise RuntimeError("Approved, but the robot could not update the purchase order in the ERP yet. "
+                           "It will be tried again automatically.")
+    results = json.loads((OUT / "po_confirmation.json").read_text(encoding="utf-8"))["results"]
     return {"confirmation": results, "status": "pos_confirmed"}
 
 
@@ -180,7 +191,7 @@ def _show_selection(values):
 def _show_confirmation(results):
     if not results:
         return
-    print("\nStep 8 - Purchase Orders:")
+    print("\nStep 9 - Purchase Orders:")
     total = 0
     for r in results:
         line = f"  {r['rfq']} | {r['vendor']} | {r['action']}"
@@ -241,7 +252,11 @@ def main():
         if state.values.get("status") != "approved":
             print(f"Can only confirm an approved workflow (status: {state.values.get('status')}).")
             return
-        result = confirm_pos(state.values)
+        try:
+            result = confirm_pos(state.values)
+        except RuntimeError as e:
+            print(f"\n{e}")
+            sys.exit(1)
         app.update_state(cfg, result, as_node="confirm_pos")
         _show_confirmation(result["confirmation"])
         return
@@ -250,7 +265,11 @@ def main():
         print(f"Nothing is waiting for approval (status: {state.values.get('status')}).")
         return
     decision = "approved" if args.command == "approve" else "rejected"
-    app.invoke(Command(resume={"decision": decision, "by": args.by, "comment": args.comment}), cfg)
+    try:
+        app.invoke(Command(resume={"decision": decision, "by": args.by, "comment": args.comment}), cfg)
+    except RuntimeError as e:
+        print(f"\n{e}")
+        sys.exit(1)
     final = app.get_state(cfg).values
     print(f"Workflow {thread}: {final['decision'].upper()} by {final['decided_by']} at {final['decided_at']}")
     _show_confirmation(final.get("confirmation"))
