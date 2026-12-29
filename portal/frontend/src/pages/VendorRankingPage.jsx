@@ -144,7 +144,7 @@ export default function VendorRankingPage() {
           tone="good"
         />
         <StatTile
-          label="Needs Attention"
+          label="Vendors Need Attention"
           value={num(attention)}
           tone={attention ? "danger" : undefined}
         />
@@ -324,9 +324,23 @@ export default function VendorRankingPage() {
               },
               {
                 field: "late_open",
-                headerName: "Late Now",
-                width: 90,
+                headerName: "Delayed By",
+                width: 110,
                 type: "number",
+                renderCell: (p) => (
+                  <Tooltip title="Open deliveries from this vendor that are past their expected date">
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: p.row.late_open ? "#F44336" : "#5FD34A",
+                      }}
+                    >
+                      {p.row.late_open
+                        ? `${p.row.late_open} PO${p.row.late_open > 1 ? "s" : ""}`
+                        : "On time"}
+                    </span>
+                  </Tooltip>
+                ),
               },
               {
                 field: "spend",

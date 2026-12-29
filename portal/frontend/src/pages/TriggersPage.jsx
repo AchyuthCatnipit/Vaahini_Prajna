@@ -48,7 +48,7 @@ const OUTCOME = {
     color: "#5FD34A",
   },
   skipped: {
-    title: "Already done - nothing new to do",
+    title: "No action needed right now",
     icon: <InfoIcon sx={{ color: "#29B6F6", fontSize: 40 }} />,
     color: "#29B6F6",
   },
@@ -59,13 +59,33 @@ const OUTCOME = {
   },
 };
 
-function ResultChip({ result }) {
+// What each bot's result means, in its own words
+const BOT_RESULT = {
+  uc1_requests: { ok: "RFQs created & emailed", skipped: "No new requests" },
+  uc1_quotes: {
+    ok: "Quotes compared - approval sent",
+    skipped: "Waiting for vendor quotes",
+  },
+  uc2_challans: {
+    ok: "Challans checked - approval sent",
+    skipped: "No new challans",
+  },
+  late_followup: { ok: "Reminders sent", skipped: "No reminders due" },
+  stock_check: { ok: "Low stock - reorder raised", skipped: "Stock levels OK" },
+  portal_backup: { ok: "Backup saved", skipped: "Backup not needed" },
+};
+
+function ResultChip({ result, trigger }) {
   const [label, color] = RESULT[result] || [result || "Never run", "default"];
+  const text =
+    result === "ok" || result === "skipped"
+      ? BOT_RESULT[trigger]?.[result] || label
+      : label;
   return (
     <Chip
       size="small"
-      label={label}
-      color={color}
+      label={text}
+      color={result === "skipped" ? "info" : color}
       variant={result === "skipped" ? "outlined" : "filled"}
     />
   );
@@ -220,7 +240,7 @@ function TriggerCard({ t, onRun, onToggle, busy }) {
       <Box
         sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}
       >
-        <ResultChip result={t.last?.result} />
+        <ResultChip result={t.last?.result} trigger={t.id} />
         <Typography variant="caption" color="text.secondary">
           {t.schedule}
         </Typography>
@@ -496,7 +516,9 @@ export default function TriggersPage() {
                 field: "result",
                 headerName: "Result",
                 width: 140,
-                renderCell: (p) => <ResultChip result={p.row.result} />,
+                renderCell: (p) => (
+                  <ResultChip result={p.row.result} trigger={p.row.trigger} />
+                ),
               },
               {
                 field: "seconds",

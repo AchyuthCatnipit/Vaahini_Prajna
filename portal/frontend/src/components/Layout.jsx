@@ -81,7 +81,7 @@ const SECTIONS = [
       },
       {
         to: "/purchase/match",
-        label: "PO Match",
+        label: "3-Way Match",
         icon: <FactCheckIcon />,
         perm: "purchase.view",
       },
