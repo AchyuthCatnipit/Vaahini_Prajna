@@ -69,6 +69,44 @@ def _json_block(text):
     return json.JSONDecoder().raw_decode(text, start)[0]   # text after the object is ignored
 
 
+def _recommendations(text):
+    """The recommendations in an AI answer: {"recommendations": [...]}, a bare list or a single object."""
+    text, found, pos = str(text or ""), [], 0
+    while (m := re.compile(r"[{\[]").search(text, pos)):
+        try:
+            data, pos = json.JSONDecoder().raw_decode(text, m.start())
+        except ValueError:
+            pos = m.start() + 1
+            continue
+        if isinstance(data, dict):
+            data = data.get("recommendations", data)
+        rows = data if isinstance(data, list) else [data]
+        rows = [r for r in rows if isinstance(r, dict) and r.get("recommended_vendor")]
+        found = rows or found        # a corrected answer comes last
+    return found
+
+
+def _match_recommendations(comparison, recs):
+    """Link each recommendation to a real quotation, also when a name is written a little differently.
+    Products without a clear match are left out."""
+    def plain(v):
+        return re.sub(r"[^a-z0-9]", "", str(v or "").lower())
+
+    out = []
+    for p in comparison:
+        code = p["product_code"]
+        mine = [r for r in recs if plain(code) in map(plain, re.findall(r"\w+", str(r.get("product_code"))))]
+        if not mine and len(comparison) == len(recs) == 1:
+            mine = recs
+        for r in mine[:1]:
+            name = plain(r["recommended_vendor"])
+            hits = [q for q in p["quotes"] if plain(q["vendor"]) == name] or \
+                [q for q in p["quotes"] if len(name) >= 5 and (name in plain(q["vendor"]) or plain(q["vendor"]) in name)]
+            if len(hits) == 1:
+                out.append({**r, "product_code": code, "recommended_vendor": hits[0]["vendor"], "rfq": hits[0]["rfq"]})
+    return out
+
+
 # ---------------------------------------------------------------- fact checking
 NUM_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
@@ -356,10 +394,23 @@ def run_supplier_comparison_crew(comparison):
     ai_log.info("supplier_compare | crewai | %s | total=%s | %d ms",
                 os.environ["BEDROCK_MODEL_SMART"], total_tokens, (time.time() - start) * 1000)
 
-    try:
-        recs = _json_block(analyse.output.raw).get("recommendations") or []
-    except Exception:
-        recs = []        # check_recommendations then uses the rule-based choice and says so
+    raw = analyse.output.raw
+    recs = _match_recommendations(comparison, _recommendations(raw))
+    if len(recs) < len(comparison):      # ask once more; then check_recommendations uses the rule-based choice and says so
+        ai_log.info("supplier_compare | answer not usable, asking again: %s", " ".join(str(raw).split())[:1500])
+        try:
+            again = Task(description=analyse.description + "\n\nIMPORTANT: your last answer could not be used. Return only the JSON "
+                         "object, with one entry per product_code, and copy recommended_vendor exactly from the data.",
+                         expected_output=analyse.expected_output, agent=analyst)
+            second = Crew(agents=[analyst], tasks=[again], process=Process.sequential, verbose=False).kickoff()
+            total_tokens += getattr(getattr(second, "token_usage", None), "total_tokens", 0) or 0
+            raw = again.output.raw
+            have = {r["product_code"] for r in recs}
+            recs += [r for r in _match_recommendations(comparison, _recommendations(raw)) if r["product_code"] not in have]
+        except Exception as e:
+            raw = f"{type(e).__name__}: {e}"
+        if len(recs) < len(comparison):
+            ai_log.info("supplier_compare | second answer not usable: %s", " ".join(str(raw).split())[:1500])
     try:
         notes = _json_block(result.raw)
     except Exception:
