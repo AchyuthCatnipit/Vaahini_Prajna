@@ -1,10 +1,11 @@
 """Low-stock alerts with vendor recommendations, and the human 'Confirm order' step (UC2 -> UC1)."""
-import json
 import math
 import sys
 import threading
 import time
 from datetime import date, datetime, timedelta
+
+from shared import database
 
 from ..config import ROOT
 
@@ -143,11 +144,9 @@ def confirm(product_id, vendor_id, qty, user):
         sent = po_library.send_rfqs(origin_prefix=prefix)
         po = odoo.read("purchase.order", [po_id], ["name", "amount_total"])[0]
 
-        ACTION_LOG.parent.mkdir(exist_ok=True)
-        with ACTION_LOG.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "user": user.email,
-                                 "flow": "lowstock", "product": prod["default_code"], "vendor": v["vendor"],
-                                 "qty": qty, "rfq": po["name"], "replaced": replaced}) + "\n")
+        database.append(ACTION_LOG, {"at": datetime.now().isoformat(timespec="seconds"), "user": user.email,
+                                     "flow": "lowstock", "product": prod["default_code"], "vendor": v["vendor"],
+                                     "qty": qty, "rfq": po["name"], "replaced": replaced})
         _cache["data"] = None
         return {"rfq": po["name"], "vendor": v["vendor"], "qty": qty, "amount_total": po["amount_total"],
                 "sent": sent, "replaced": replaced}

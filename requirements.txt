@@ -7,6 +7,8 @@ langchain-aws
 langgraph
 crewai
 langgraph-checkpoint-sqlite
+langgraph-checkpoint-postgres
+psycopg[binary]
 reportlab
 pillow
 pymupdf

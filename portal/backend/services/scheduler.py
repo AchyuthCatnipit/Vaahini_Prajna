@@ -11,6 +11,8 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
+from shared import database
+
 from ..config import ROOT
 from . import approvals, lowstock, notifications
 from .odoo_data import odoo
@@ -44,8 +46,8 @@ def _step(title, cmd):
 
 def _load_state():
     try:
-        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-    except Exception:
+        return database.load(STATE_FILE, {})
+    except ValueError:
         return {}
 
 
@@ -53,8 +55,7 @@ STATE = _load_state()
 
 
 def _save_state():
-    STATE_FILE.parent.mkdir(exist_ok=True)
-    STATE_FILE.write_text(json.dumps(STATE, indent=2), encoding="utf-8")
+    database.save(STATE_FILE, STATE)
 
 
 def _uc1_sent_rfqs():
@@ -316,9 +317,7 @@ def _execute(tid):
            "seconds": round((datetime.now() - started).total_seconds()), "result": result, "message": message}
     STATE["runs"][tid] = run
     _save_state()
-    RUN_LOG.parent.mkdir(exist_ok=True)
-    with RUN_LOG.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(run) + "\n")
+    database.append(RUN_LOG, run)
 
 
 def start():
@@ -365,7 +364,4 @@ def list_triggers():
 
 
 def history(limit=40):
-    if not RUN_LOG.exists():
-        return []
-    lines = RUN_LOG.read_text(encoding="utf-8").strip().splitlines()[-limit:]
-    return [json.loads(x) for x in reversed(lines) if x.strip()]
+    return database.entries(RUN_LOG, limit)[::-1]

@@ -1,6 +1,5 @@
 """Purchase requests from the portal: form or Excel -> the file UC1 reads -> start the UC1 trigger."""
 import io
-import json
 import re
 import sys
 from datetime import date, datetime
@@ -10,6 +9,8 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+
+from shared import database
 
 from ..config import ROOT
 from ..db import get_db
@@ -187,11 +188,9 @@ def submit(body: Rows, request: Request, user=Depends(get_current_user), db: Ses
     REQUESTS_FILE.parent.mkdir(parents=True, exist_ok=True)
     wb.save(REQUESTS_FILE)
 
-    HISTORY.parent.mkdir(exist_ok=True)
-    with HISTORY.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"batch": batch, "at": datetime.now().isoformat(timespec="seconds"), "user": user.email,
-                             "by": user.full_name, "submitted": len(valid), "skipped": len(checked) - len(valid),
-                             "items": [f"{c['product_code']} x {c['quantity']:g}" for c in valid]}) + "\n")
+    database.append(HISTORY, {"batch": batch, "at": datetime.now().isoformat(timespec="seconds"), "user": user.email,
+                              "by": user.full_name, "submitted": len(valid), "skipped": len(checked) - len(valid),
+                              "items": [f"{c['product_code']} x {c['quantity']:g}" for c in valid]})
     audit(db, user.email, "requests.submitted", f"{batch}: {len(valid)} request(s)",
           request.client.host if request.client else "")
     scheduler.run_now("uc1_requests")
@@ -226,9 +225,7 @@ def _progress(rfqs):
 
 @router.get("/history")
 def history(mine: bool = False, user=Depends(get_current_user)):
-    if not HISTORY.exists():
-        return []
-    items = [json.loads(x) for x in HISTORY.read_text(encoding="utf-8").splitlines() if x.strip()]
+    items = database.entries(HISTORY)
     # A Requester only ever sees their own requests; others can choose "Mine only"
     if mine or not can(user, "purchase.view"):
         items = [h for h in items if h.get("user") == user.email]

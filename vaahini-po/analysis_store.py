@@ -1,8 +1,10 @@
-"""Keeps every supplier comparison (one file per workflow) for the Quotation Analysis page in the portal."""
+"""Keeps every supplier comparison for the Quotation Analysis page in the portal."""
 import json
 import re
 from datetime import datetime
 from pathlib import Path
+
+from shared import database
 
 OUT = Path(__file__).resolve().parent / "output"
 FOLDER = OUT / "analysis"
@@ -16,16 +18,12 @@ def _file(workflow):
 
 
 def _write(workflow, data):
-    path = _file(workflow)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    database.save(_file(workflow), data)
 
 
 def load(workflow):
     try:
-        return json.loads(_file(workflow).read_text(encoding="utf-8"))
+        return database.load(_file(workflow))
     except (OSError, ValueError):
         return None
 
@@ -49,7 +47,5 @@ def save_decision(decision):
 
 def list_all():
     """Newest first."""
-    if not FOLDER.is_dir():
-        return []
-    items = (load(p.stem) for p in sorted(FOLDER.glob("uc1-*.json"), reverse=True) if WORKFLOW_RE.match(p.stem))
-    return [x for x in items if x]
+    items = database.load_folder(FOLDER)
+    return [items[name] for name in sorted(items, reverse=True) if WORKFLOW_RE.match(name) and items[name]]

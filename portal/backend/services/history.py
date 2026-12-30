@@ -2,6 +2,8 @@
 import json
 from datetime import datetime, timedelta
 
+from shared import database
+
 from ..config import ROOT
 from .odoo_data import odoo
 import re
@@ -13,18 +15,6 @@ FILES = {"uc1": ROOT / "vaahini-po" / "output" / "approval_decision.json",
 TYPE = {"uc1": "PO approval", "uc2": "Goods receipt", "task": "Task", "lowstock": "Low-stock reorder"}
 IST = timedelta(hours=5, minutes=30)
 FMT = "%Y-%m-%d %H:%M:%S"
-
-
-def _jsonl(path):
-    if not path.exists():
-        return []
-    out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            out.append(json.loads(line))
-        except ValueError:
-            continue
-    return out
 
 
 def _dt(text):
@@ -67,9 +57,7 @@ def snapshot(key):
     at = _dt(data.get("at"))
     if not at or abs((datetime.now() - at).total_seconds()) > 600:
         return  # file is from an older decision
-    DETAILS.parent.mkdir(exist_ok=True)
-    with DETAILS.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"flow": key, "at": data.get("at"), **_summary(key, data)}) + "\n")
+    database.append(DETAILS, {"flow": key, "at": data.get("at"), **_summary(key, data)})
 
 
 def _from_odoo(flow, at):
@@ -151,8 +139,8 @@ def pending_rows():
 
 
 def history(limit=300):
-    actions = _jsonl(ACTIONS)[-limit:]
-    details = _jsonl(DETAILS)
+    actions = database.entries(ACTIONS, limit)
+    details = database.entries(DETAILS)
     rows = []
     for i, a in enumerate(actions):
         flow = a.get("flow", "")

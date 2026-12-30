@@ -1,12 +1,13 @@
 """Reports: AI savings, spend, supplier performance, automation summary + Excel / PDF download."""
 import io
-import json
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+
+from shared import database
 
 from ..config import ROOT
 from ..security import get_current_user
@@ -47,17 +48,7 @@ def _period(date_from, date_to):
 
 
 def _jsonl(path, d1, d2, key):
-    if not path.exists():
-        return []
-    out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            e = json.loads(line)
-            if d1.isoformat() <= str(e.get(key, ""))[:10] <= d2.isoformat():
-                out.append(e)
-        except ValueError:
-            continue
-    return out
+    return [e for e in database.entries(path) if d1.isoformat() <= str(e.get(key, ""))[:10] <= d2.isoformat()]
 
 
 def build(date_from=None, date_to=None):

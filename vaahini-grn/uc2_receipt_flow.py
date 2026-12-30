@@ -8,7 +8,6 @@ Commands:
 """
 import argparse
 import json
-import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -18,12 +17,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from langgraph.checkpoint.sqlite import SqliteSaver  # noqa: E402
 from langgraph.graph import END, START, StateGraph  # noqa: E402
 from langgraph.types import Command, interrupt  # noqa: E402
 
 import grn_library as gl  # noqa: E402
 import receive_goods as rg  # noqa: E402
+from shared import database  # noqa: E402
 
 OUT = HERE / "output"
 DB = OUT / "uc2_workflow.db"
@@ -147,7 +146,7 @@ def main():
     args = parser.parse_args()
 
     OUT.mkdir(parents=True, exist_ok=True)
-    app = build_app(SqliteSaver(sqlite3.connect(DB, check_same_thread=False)))
+    app = build_app(database.checkpointer(DB))
 
     if args.command == "start":
         thread = f"uc2-{datetime.now():%Y%m%d-%H%M%S}"

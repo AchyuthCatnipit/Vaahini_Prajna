@@ -3,7 +3,6 @@
 Usage from code : run_and_record("UC1 step 9", ["python", "-m", "robot", ...])
 Usage from shell: python -m shared.bot_runner "UC1 step 9" python -m robot --pythonpath . vaahini-po\\uc1_delivery_followup.robot
 """
-import json
 import os
 import subprocess
 import sys
@@ -12,6 +11,10 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from shared import database  # noqa: E402
+
 RUNS = ROOT / "logs" / "bot_runs.jsonl"
 
 
@@ -31,9 +34,7 @@ def run_and_record(name, cmd):
     record = {"bot": name, "started": started, "duration_s": round(time.time() - start, 1),
               "status": "PASS" if rc == 0 else "FAIL", "return_code": rc,
               "error_tail": [] if rc == 0 else tail}
-    RUNS.parent.mkdir(parents=True, exist_ok=True)
-    with RUNS.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record) + "\n")
+    database.append(RUNS, record)
     return rc
 
 

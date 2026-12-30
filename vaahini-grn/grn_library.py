@@ -7,6 +7,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from shared import database
 from shared.odoo_client import OdooClient
 
 HERE = Path(__file__).resolve().parent
@@ -52,14 +53,11 @@ def get_pending_pos():
 
 # ---------------------------------------------------------------- registry helpers
 def _load_registry():
-    if REGISTRY.exists():
-        return json.loads(REGISTRY.read_text(encoding="utf-8"))
-    return []
+    return database.load(REGISTRY, [])
 
 
 def _save_registry(entries):
-    REGISTRY.parent.mkdir(parents=True, exist_ok=True)
-    REGISTRY.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+    database.save(REGISTRY, entries)
 
 
 def _sha256(path):

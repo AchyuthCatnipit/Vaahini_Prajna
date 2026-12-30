@@ -1,7 +1,6 @@
 """Upload delivery challans (PDF / photo) from the portal -> UC2 drop folder -> start the UC2 trigger."""
 import hashlib
 import io
-import json
 import re
 import secrets
 import sys
@@ -10,6 +9,8 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from PIL import Image
 from sqlalchemy.orm import Session
+
+from shared import database
 
 from ..config import ROOT
 from ..db import get_db
@@ -60,10 +61,8 @@ async def upload(request: Request, files: list[UploadFile] = File(...), note: st
     if len(files) > MAX_FILES:
         raise HTTPException(400, f"Maximum {MAX_FILES} files at a time")
     known = {e.get("sha256") for e in _registry()}
-    if LOG.exists():
-        known |= {json.loads(x).get("sha256") for x in LOG.read_text(encoding="utf-8").splitlines() if x.strip()}
+    known |= {x.get("sha256") for x in database.entries(LOG)}
     DROP.mkdir(parents=True, exist_ok=True)
-    LOG.parent.mkdir(exist_ok=True)
     saved, rejected = [], []
     for f in files:
         original = _clean_name(f.filename)
@@ -90,8 +89,7 @@ async def upload(request: Request, files: list[UploadFile] = File(...), note: st
         (DROP / stored).write_bytes(data)
         entry = {"at": datetime.now().isoformat(timespec="seconds"), "user": user.email, "by": user.full_name,
                  "original": original, "file": stored, "sha256": sha, "size": len(data), "note": note.strip()[:200]}
-        with LOG.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry) + "\n")
+        database.append(LOG, entry)
         audit(db, user.email, "challan.uploaded", f"{original} -> {stored}", request.client.host if request.client else "")
         saved.append({"name": original, "file": stored})
 
@@ -103,9 +101,7 @@ async def upload(request: Request, files: list[UploadFile] = File(...), note: st
 
 @router.get("/uploads")
 def uploads(user=Depends(get_current_user)):
-    if not LOG.exists():
-        return []
-    items = [json.loads(x) for x in LOG.read_text(encoding="utf-8").splitlines() if x.strip()][-20:]
+    items = database.entries(LOG, 20)
     items.reverse()
     by_sha = {e.get("sha256"): e for e in _registry()}
     for i in items:

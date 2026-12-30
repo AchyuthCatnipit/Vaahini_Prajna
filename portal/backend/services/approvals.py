@@ -1,13 +1,13 @@
 """Runs the existing LangGraph approval workflows (UC1, UC2) for the portal - with role and amount rules."""
-import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 import threading
 import time
 from datetime import datetime
+
+from shared import database
 
 from ..config import ROOT
 from . import history, settings_store
@@ -57,20 +57,17 @@ def _field(text, name):
 
 def _level1_all():
     try:
-        return json.loads(LEVEL1_FILE.read_text(encoding="utf-8"))
+        return database.load(LEVEL1_FILE, {})
     except (OSError, ValueError):
         return {}
 
 
 def _level1_save(data):
-    LEVEL1_FILE.parent.mkdir(exist_ok=True)
-    LEVEL1_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    database.save(LEVEL1_FILE, data)
 
 
 def _log(entry):
-    ACTION_LOG.parent.mkdir(exist_ok=True)
-    with ACTION_LOG.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), **entry}) + "\n")
+    database.append(ACTION_LOG, {"at": datetime.now().isoformat(timespec="seconds"), **entry})
 
 
 def _uc2_proposals(thread_id):
@@ -78,14 +75,13 @@ def _uc2_proposals(thread_id):
     if str(GRN) not in sys.path:
         sys.path.insert(0, str(GRN))
     import uc2_receipt_flow as flow  # type: ignore  (added to sys.path at runtime)
-    from langgraph.checkpoint.sqlite import SqliteSaver
-    conn = sqlite3.connect(str(flow.OUT / "uc2_workflow.db"), check_same_thread=False)
+    saver = database.checkpointer(flow.DB)
     try:
-        app = flow.build_app(SqliteSaver(conn))
+        app = flow.build_app(saver)
         snap = app.get_state({"configurable": {"thread_id": thread_id}})
         return snap.values.get("proposals", [])
     finally:
-        conn.close()
+        saver.conn.close()
 
 
 def _status(key):

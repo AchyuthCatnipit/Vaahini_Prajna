@@ -1,8 +1,9 @@
 """Data from local files: AI token log, bot run log, UC2 challan registry."""
-import json
 import re
 from collections import Counter, defaultdict
 from datetime import datetime
+
+from shared import database
 
 from ..config import ROOT
 
@@ -40,8 +41,7 @@ def ai_usage():
 
 
 def bot_runs(limit=50):
-    f = LOGS / "bot_runs.jsonl"
-    runs = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()] if f.exists() else []
+    runs = database.entries(LOGS / "bot_runs.jsonl")
     runs.sort(key=lambda r: r["started"], reverse=True)
     status = Counter(r["status"] for r in runs)
     per_bot = defaultdict(lambda: {"PASS": 0, "FAIL": 0})
@@ -52,7 +52,7 @@ def bot_runs(limit=50):
 
 
 def challans():
-    entries = json.loads(REGISTRY.read_text(encoding="utf-8")) if REGISTRY.exists() else []
+    entries = database.load(REGISTRY, [])
     return {"by_status": dict(Counter(e["status"] for e in entries)),
             "documents": [{"challan_no": e.get("challan_no"), "po": e.get("po_reference"),
                            "vendor": e.get("vendor"), "source": e["source"], "received": e["received"],

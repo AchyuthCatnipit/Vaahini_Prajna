@@ -1,9 +1,9 @@
 """Super Admin: one audit trail - portal security events + business decisions."""
-import json
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from shared import database
 
 from ..config import ROOT
 from ..db import get_db
@@ -20,14 +20,8 @@ CATEGORY = {"auth": "Login", "login": "Login", "user": "Users", "profile": "Pass
 
 
 def _business_events():
-    if not ACTIONS_FILE.exists():
-        return []
     out = []
-    for line in ACTIONS_FILE.read_text(encoding="utf-8").splitlines():
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
+    for e in database.entries(ACTIONS_FILE):
         flow = e.get("flow", "action")
         action = f"{flow}.{e.get('decision') or 'done'}"
         skip = {"at", "user", "flow", "decision"}

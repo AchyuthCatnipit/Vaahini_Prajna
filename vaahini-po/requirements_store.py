@@ -2,9 +2,10 @@
 
 Saved when the RFQs are created, so a comparison always uses the request that belongs to the RFQ
 (purchase_requests.xlsx only holds the latest request)."""
-import json
 import re
 from pathlib import Path
+
+from shared import database
 
 STORE = Path(__file__).resolve().parent / "output" / "requirements.json"
 FIELDS = (("specification", "Specification"), ("warranty", "Warranty"), ("payment_terms", "Payment Terms"))
@@ -17,7 +18,7 @@ def clean(value, limit=250):
 
 def load():
     try:
-        return json.loads(STORE.read_text(encoding="utf-8"))
+        return database.load(STORE, {})
     except (OSError, ValueError):
         return {}
 
@@ -26,8 +27,7 @@ def save(entries):
     """entries: {line_id: {"required_by", "specification", "warranty", "payment_terms"}}"""
     data = load()
     data.update({str(k): v for k, v in entries.items()})
-    STORE.parent.mkdir(parents=True, exist_ok=True)
-    STORE.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    database.save(STORE, data)
 
 
 def vendor_text(code, name, request):
