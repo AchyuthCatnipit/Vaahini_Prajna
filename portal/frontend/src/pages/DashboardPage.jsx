@@ -32,6 +32,7 @@ const inr = (v) =>
 const num = (v) => new Intl.NumberFormat("en-IN").format(v || 0);
 const axis = { stroke: SANMAR.grey, fontSize: 11, tickLine: false };
 const tip = {
+  cursor: { fill: "rgba(94, 179, 79, 0.12)" },
   contentStyle: {
     background: "#232323",
     border: `1px solid ${SANMAR.border}`,
